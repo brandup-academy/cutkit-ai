@@ -1,6 +1,20 @@
 """Shared helpers: locate ffmpeg, read media info, find a usable font."""
 import os, re, shutil, subprocess, sys
 
+def _use_private_env():
+    """If the packages are missing here but the installer made CutKit its own environment (.venv), re-run in it."""
+    try:
+        import PIL, numpy  # noqa: F401
+        return
+    except ImportError:
+        pass
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for py in (os.path.join(root, ".venv", "bin", "python"), os.path.join(root, ".venv", "Scripts", "python.exe")):
+        if os.path.exists(py) and os.path.abspath(sys.executable) != os.path.abspath(py):
+            os.execv(py, [py] + sys.argv)
+
+_use_private_env()
+
 # Windows consoles and pipes often default to a legacy code page; print Chinese text safely everywhere.
 for _stream in (sys.stdout, sys.stderr):
     try:

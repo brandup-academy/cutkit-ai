@@ -13,24 +13,37 @@ The AI assistant writes the plan, you generate the shots, and CutKit cuts them i
 
 ## Quick start
 
+You need two things: [Claude Code](https://claude.com/claude-code) and Python 3.9+. Then paste this sentence into Claude Code:
+
+> Install CutKit from https://github.com/brandup-academy/cutkit-ai by running its install script, then tell me when the self-test passes.
+
+Or run the installer yourself:
+
 ```bash
-# Mac / Linux: install as a Claude Code skill
+# Mac / Linux
+curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.ps1 | iex
+```
+
+The installer puts CutKit in `~/.claude/skills/cutkit-ai` (where Claude Code looks for skills), installs Pillow, numpy and `imageio-ffmpeg` (which includes ffmpeg, so there is nothing else to install), and runs the self-test. The self-test makes copyright-free practice footage, builds a few short videos and checks them; every line should start with `PASS`. Running the installer again updates CutKit. Add `CUTKIT_SUBTITLES=1` (Mac/Linux) or `$env:CUTKIT_SUBTITLES="1"` (Windows) before it to also install auto subtitles and the voice check.
+
+Then open Claude Code and describe the ad you want, for example: *"Make a 15-second ad for my cold brew coffee."*
+
+<details><summary>Install by hand</summary>
+
+```bash
 git clone https://github.com/brandup-academy/cutkit-ai.git ~/.claude/skills/cutkit-ai
 cd ~/.claude/skills/cutkit-ai
 pip install pillow numpy imageio-ffmpeg
 python3 scripts/selftest.py
 ```
 
-The last command makes a set of copyright-free practice footage, builds an 8-second vertical video and checks the result. Every line it prints should start with `PASS`; the video is at `examples/out/demo_9x16.mp4`.
-
-Then open Claude Code and describe the ad you want, for example: *"Make a 15-second ad for my cold brew coffee."*
-
-```powershell
-# Windows (PowerShell)
-git clone https://github.com/brandup-academy/cutkit-ai.git "$env:USERPROFILE\.claude\skills\cutkit-ai"
-```
-
-Needs Python 3.9+. FFmpeg comes with `imageio-ffmpeg`; if you already have ffmpeg you can skip that package, or point to it with the `FFMPEG` environment variable. To update later, run `git pull` in the folder.
+If you already have ffmpeg you can skip `imageio-ffmpeg`, or point to it with the `FFMPEG` environment variable. To update, run `git pull` in the folder.
+</details>
 
 ## What it does
 
@@ -41,17 +54,21 @@ Needs Python 3.9+. FFmpeg comes with `imageio-ffmpeg`; if you already have ffmpe
 | Effects | Colour grades (grade / warm / cool / bw), vignette, grain, sharpen, flash, shake, glitch, mirror |
 | Transitions | 19, including fades, flash to white, slides, wipes, circle open, pixelize and zoom |
 | Caption cards | Any ttf/otf/ttc font, separate fonts for Latin and Chinese text, accent colour, safe margins, fade or slide in |
-| Animated text | Typewriter, word by word, word highlight, pop; the text always finishes before the shot ends |
+| Animated text | Typewriter, word by word, word highlight, karaoke (outlined, each word lights up), pop, and coloured blocks that wipe in line by line; the text always finishes before the shot ends |
 | Auto subtitles | Recognises speech in English, Chinese, Malay and more; each word lights up as it is spoken; exports `.srt` (optional) |
 | Logo | Any corner or centred; can appear only at the end |
-| Brand intro and outro | Animated title with letter-by-letter reveal, rendered with HyperFrames (optional) |
+| Brand intro and outro | Animated title with glow and letter-by-letter reveal, drawn in Python (HyperFrames optional) |
+| Screen recordings | Cut out stretches where nothing moves and nobody speaks; highlight boxes that point at a button or field |
+| Voiceover tools | List the spoken parts, shorten long pauses, fit a take to a length (pitch kept), split a take into lines |
+| Beat sync | Finds the music's tempo and moves each cut onto the nearest beat |
+| Notes and versions | Look up what is on screen at any time a viewer names ("0.47"); keep every version with a log of what changed |
 | Quality warnings | Warns about text too small or too dense to read, shots too short, the same footage or text used twice, cards overlapping each other or the logo, a logo with no transparent background, overused shake or flash, sound cut off at the end, and low disk space |
 | One-sentence ad | 4 ad recipes, a brand profile file, a storyboard preview first, and a cost quote before anything is generated |
 | Music | Start point, volume, automatic fade in and out |
 | Sound effects | Placed by time; the music dips automatically under each one |
 | Voiceover | Its own track: music and effects dip under every line so the voice stays clear |
 | Loudness | Every input made stereo, and the finished mix set to -14 LUFS, the level Instagram, TikTok and YouTube play at |
-| Checks | Verify without watching: size, file size, loudness (per second and LUFS), frozen pictures, short stutters, contact sheet |
+| Checks | Verify without watching: size, file size, loudness (per second and LUFS), frozen pictures, short stutters, a timed frame grid, and a speech check that listens to the result and confirms every voice line is heard at its time (optional) |
 
 Run `python3 scripts/build.py --list` for every effect, transition and text animation name.
 
@@ -85,14 +102,9 @@ python3 scripts/captions.py talk.mp4 --out captions.json --srt talk.srt --hint "
 
 Then add `"captions": {"file": "captions.json", "anim": "highlight"}` to the project file. The first run downloads the speech model (`small` by default, about 0.5 GB). Brand and people's names are often misheard: pass them with `--hint` and fix the rest with `--fix "wrong=right"`. Read the subtitles before you publish.
 
-**Brand intro and outro**
+**Speech check**: with `faster-whisper` installed, `python3 scripts/check.py out.mp4 --project project.json` listens to the finished video and confirms each voice line (its `text`) is heard, near its time.
 
-```bash
-npx hyperframes telemetry disable      # optional: do not send usage statistics to HeyGen
-python3 scripts/motion.py intro.mp4 --title "BrandUp Academy" --kicker "AI VIDEO LAB" --subtitle "Learn AI. Create better content."
-```
-
-Or put it in a shot in the project file: `{"motion": {"title": "...", "kicker": "...", "subtitle": "..."}, "dur": 3}` (see `examples/motion_project.json`). Needs Node.js 22+, ffprobe (a full FFmpeg) and internet. Details: [docs/RESOURCES.md](docs/RESOURCES.md).
+**HyperFrames titles**: brand intros and outros are drawn in Python by default (`python3 scripts/motion.py intro.mp4 --title "BrandUp Academy" --kicker "AI VIDEO LAB"`). Add `--engine hyperframes` (or `"engine": "hyperframes"` in the shot) to render them with HyperFrames instead; that needs Node.js 22+, ffprobe (a full FFmpeg) and internet. Details: [docs/RESOURCES.md](docs/RESOURCES.md).
 
 ## More examples
 
@@ -110,8 +122,13 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 | `scripts/build.py` | Build a video from one project file |
 | `scripts/anim_text.py` | Animated text |
 | `scripts/captions.py` | Auto subtitles (optional) |
-| `scripts/motion.py` + `motion/` | Brand intro and outro (optional, HyperFrames) |
-| `scripts/check.py` | Check a finished video |
+| `scripts/motion.py` + `motion/` | Brand intro and outro (Python, or HyperFrames) |
+| `scripts/check.py` | Check a finished video: grid, stalls, loudness, speech |
+| `scripts/locate.py` | What is on screen at a given time of the finished video |
+| `scripts/vo.py` | Voiceover: segments, tighten pauses, fit to length, split into lines |
+| `scripts/beats.py` | Music tempo, and cuts moved onto the beat |
+| `scripts/trim_idle.py` | Cut idle stretches out of a screen recording |
+| `install.sh` / `install.ps1` | One-command install for Mac/Linux and Windows |
 | `scripts/make_card.py` | Draw a single caption card |
 | `scripts/mix_sfx.py` | Add sound effects to an existing video |
 | `scripts/cut_clip.py` | Cut a silent clip to give an AI sound-effect tool |
@@ -127,11 +144,11 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 
 ## What is tested
 
-Tested on macOS with ffmpeg 7.1 and Python 3.9. On every push, GitHub Actions also runs the self-test (`scripts/selftest.py`) on Windows and Ubuntu with Python 3.11: it builds the 8-second demo, the animated-text example and the one-sentence ad example, then checks size, length and sound.
-Auto subtitles and the brand intro/outro are not part of that automated run, and it is the only testing done on Windows and Linux so far.
+Tested on macOS with ffmpeg 7.1 and Python 3.9. On every push, GitHub Actions also runs the self-test (`scripts/selftest.py`) on Windows and Ubuntu with Python 3.11: it builds the 8-second demo, the animated-text example and the one-sentence ad example, then checks size, length and sound, plus the newer tools: time lookup, versions, frame grid, voiceover tightening, blocks and karaoke text, the Python intro, beat finding, idle trimming and highlight boxes.
+Auto subtitles, the speech check and HyperFrames titles are not part of that automated run, and it is the only testing done on Windows and Linux so far.
 
 - The animated text and all scripts are this repository's own code and depend only on Pillow, numpy and ffmpeg. No third-party programs are bundled.
-- Brand intro and outro call [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0), downloaded at run time through `npx`. It is not included in this repository.
+- HyperFrames titles (optional) call [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0), downloaded at run time through `npx`. It is not included in this repository.
 - Auto subtitles call [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT), installed separately. It and its speech models are not included.
 - Apart from the two preview images above, no footage, music or fonts are bundled. Without a font setting, CutKit looks for a system font; use fonts you have the right to use.
 - `check.py` measures; it does not listen. Play the video yourself before you publish.

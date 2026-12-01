@@ -18,3 +18,30 @@ jobs:
         run: python -m pip install pillow numpy imageio-ffmpeg
       - name: Self test
         run: python scripts/selftest.py
+
+  # The one-command installers, run the way a customer runs them. They download main, so this only runs on pushes to main.
+  # Ubuntu uses the system Python, which refuses user installs (PEP 668), so it also tests the private-environment fallback.
+  install:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install (Mac/Linux script)
+        if: runner.os != 'Windows'
+        env:
+          CUTKIT_DIR: ${{ runner.temp }}/cutkit-ai
+        run: sh install.sh
+      - uses: actions/setup-python@v7
+        if: runner.os == 'Windows'
+        with:
+          python-version: "3.12"
+      - name: Install (Windows script)
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          CUTKIT_DIR: ${{ runner.temp }}\cutkit-ai
+        run: .\install.ps1

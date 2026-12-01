@@ -7,8 +7,8 @@
 (a 90 px margin on each side of a 1080-wide frame, scaled for other widths; change it with --margin). Needs Pillow.
 """
 import argparse, re, sys
-from PIL import Image, ImageDraw, ImageFont
 from common import find_font
+from PIL import Image, ImageDraw, ImageFont
 
 _CJK_RE = re.compile(r"[\u3000-\u9fff\uff00-\uffef]")
 
@@ -79,11 +79,14 @@ def layout(lines, size=(1080, 1920), font=None, cjk_font=None, font_index=0, fon
     return items
 
 def draw_card(out, lines, size=(1080, 1920), font=None, cjk_font=None, font_index=0, font_size=72,
-              y=None, accent="#B0F03E", color="#FFFFFF", margin=None, spacing=8, shadow=True):
+              y=None, accent="#B0F03E", color="#FFFFFF", margin=None, spacing=8, shadow=True, stroke=0):
     im = Image.new("RGBA", size, (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     for it in layout(lines, size, font, cjk_font, font_index, font_size, y, accent, color, margin, spacing):
         f = _load(it["path"], it["sz"], it["idx"])
+        if stroke:
+            d.text((it["x"], it["y"]), it["ch"], font=f, fill=it["fill"], stroke_width=int(stroke), stroke_fill=(0, 0, 0, 235))
+            continue
         if shadow:
             d.text((it["x"] + 2, it["y"] + 3), it["ch"], font=f, fill=(0, 0, 0, 170))
         d.text((it["x"], it["y"]), it["ch"], font=f, fill=it["fill"])

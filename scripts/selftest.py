@@ -63,6 +63,59 @@ run(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=3", "-vf", "loop=loop=9:siz
 st = stalls(sp)
 checks += [("stalls: a 0.3s stutter is detected", len(st) == 1 and abs(st[0][0] - 1.5) < 0.1 and 0.25 < st[0][1] < 0.4),
            ("stalls: none in the demo", not stalls(out))]
+
+def py(script, *args):
+    return subprocess.run([sys.executable, os.path.join(here, script)] + [str(x) for x in args], capture_output=True, text=True)
+
+# locate: "0.04" in a note means 0:04 of the finished video
+lr = py("locate.py", os.path.join(root, "examples", "demo_project.json"), "0.04")
+checks += [("locate: 0.04 is read as 0:04 and mapped to shot 2 and the boom cue", lr.returncode == 0 and "shot 2 of 3" in lr.stdout and "boom.wav" in lr.stdout)]
+# grid: a labelled review sheet is written
+gp = os.path.join(td, "grid.jpg"); gr = py("check.py", out, "--grid", gp)
+checks += [("grid: timed frame grid written", gr.returncode == 0 and os.path.exists(gp) and os.path.getsize(gp) > 5000)]
+# versions: two builds with --version keep both files and a log
+vp2 = os.path.join(td, "ver.json")
+json.dump({"out": os.path.join(td, "ver.mp4"), "size": [320, 180], "fps": 30, "fade": 0, "loudness": None,
+           "shots": [{"src": os.path.join(demo, "clip_a.mp4"), "dur": 1.0, "zoom": 0}]}, open(vp2, "w"))
+py("build.py", vp2, "--version", "--note", "first"); py("build.py", vp2, "--version", "--note", "second")
+log = open(os.path.join(td, "versions.log")).read() if os.path.exists(os.path.join(td, "versions.log")) else ""
+checks += [("versions: v01 and v02 kept, with a log", all(os.path.exists(os.path.join(td, f)) for f in ("ver_v01.mp4", "ver_v02.mp4", "ver_v02.json", "ver.mp4"))
+            and "first" in log and "second" in log)]
+# voiceover: a 2 s pause is shortened
+vw = os.path.join(td, "take.wav")
+run(["-f", "lavfi", "-i", "sine=f=300:d=0.6", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=2", "-f", "lavfi", "-i", "sine=f=300:d=0.6",
+     "-filter_complex", "[0:a]aresample=44100[a];[2:a]aresample=44100[c];[a][1:a][c]concat=n=3:v=0:a=1", vw])
+tr = py("vo.py", "tighten", vw, os.path.join(td, "take_t.wav"), "--max-pause", "0.5")
+tl = info(os.path.join(td, "take_t.wav"))["duration"] if tr.returncode == 0 else 0
+checks += [(f"voiceover: a 2s pause is tightened (3.2s -> {tl:.1f}s)", 1.5 < tl < 1.9)]
+# caption styles and the Python intro/outro (no Node.js needed)
+sr = py("build.py", os.path.join(root, "examples", "styles_project.json"))
+si = info(os.path.join(root, "examples", "out", "styles_9x16.mp4")) if sr.returncode == 0 else {"duration": 0}
+checks += [("text styles: blocks and karaoke example builds (6.0s)", abs(si["duration"] - 6.0) < 0.15)]
+mr = py("build.py", os.path.join(root, "examples", "motion_project.json"))
+mi = info(os.path.join(root, "examples", "out", "motion_9x16.mp4")) if mr.returncode == 0 else {"duration": 0, "width": 0}
+checks += [("motion: brand intro/outro drawn in Python and built (8.2s)", abs(mi["duration"] - 8.2) < 0.15 and mi["width"] == 1080)]
+# beats: a 120 BPM click track
+ck = os.path.join(td, "click.wav")
+run(["-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,0.5),0.02),sin(2*PI*1500*t),0)':s=22050:d=8", ck])
+from beats import beats as find_beats
+bpm, bt = find_beats(ck)
+checks += [(f"beats: a 120 BPM click track reads as {bpm:.0f} BPM, on the clicks", abs(bpm - 120) < 3 and bool(bt) and
+            max(abs(b - round(b * 2) / 2) for b in bt) < 0.03)]
+# screen recordings: a 3 s still stretch is cut down, and a short highlight box is flagged
+rec = os.path.join(td, "rec.mp4")
+run(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=2", "-vf", "loop=loop=90:size=1:start=59,setpts=N/30/TB", "-c:v", "libx264", "-pix_fmt", "yuv420p", rec])
+ir = py("trim_idle.py", rec, "--out", os.path.join(td, "rec_t.mp4"))
+rt = info(os.path.join(td, "rec_t.mp4"))["duration"] if ir.returncode == 0 and os.path.exists(os.path.join(td, "rec_t.mp4")) else 0
+checks += [(f"screen recording: idle stretch trimmed ({info(rec)['duration']:.1f}s -> {rt:.1f}s)", 1.9 < rt < 3.0)]
+bx = os.path.join(td, "box.json")
+json.dump({"out": os.path.join(td, "box.mp4"), "size": [640, 360], "fps": 30, "fade": 0, "loudness": None,
+           "shots": [{"src": os.path.join(demo, "clip_a.mp4"), "dur": 3.0, "zoom": 0}],
+           "cards": [{"box": [200, 120, 240, 90], "label": "Click here", "from": 0.5, "to": 2.5},
+                     {"box": [40, 40, 100, 60], "from": 2.0, "to": 2.6}]}, open(bx, "w"))
+br = py("build.py", bx)
+checks += [("screen recording: highlight boxes build, and a 0.6s box is flagged", br.returncode == 0 and os.path.exists(os.path.join(td, "box.mp4"))
+            and "hold it at least 1s" in br.stdout)]
 shutil.rmtree(td, ignore_errors=True)
 if importlib.util.find_spec("faster_whisper") and shutil.which("say"):      # optional: captions (macOS voice for the test audio)
     td = tempfile.mkdtemp()
@@ -73,15 +126,12 @@ if importlib.util.find_spec("faster_whisper") and shutil.which("say"):      # op
     text = " ".join(" ".join(c["lines"]) for c in caps)
     checks += [("captions: speech recognised with word timings", bool(caps) and all(len("".join(c["lines"]).replace(" ", "")) == len(c["char_times"]) for c in caps)),
                ("captions: names spelled from --hint (Kopi Pagi, WhatsApp)", "Kopi Pagi" in text and "WhatsApp" in text)]
+    from check import speech_check
+    found, _ = speech_check(os.path.join(td, "v.aiff"), ["WhatsApp us to order.", "Free delivery every Sunday."], "en", "Kopi Pagi, WhatsApp")
+    checks += [("speech check: a spoken line is heard and a line never said is reported missing", found[0][1] >= 0.75 and found[1][1] < 0.45)]
     shutil.rmtree(td, ignore_errors=True)
 else:
     print("SKIP  captions (needs `pip install faster-whisper`; the test voice needs macOS `say`)")
-if shutil.which("npx") and (os.environ.get("FFPROBE") or shutil.which("ffprobe")):   # optional: HyperFrames titles
-    r = subprocess.run([sys.executable, os.path.join(here, "build.py"), os.path.join(root, "examples", "motion_project.json")], capture_output=True, text=True)
-    mi = info(os.path.join(root, "examples", "out", "motion_9x16.mp4")) if r.returncode == 0 else {"duration": 0, "width": 0}
-    checks += [("motion: brand intro/outro rendered with HyperFrames and built (8.2s)", abs(mi["duration"] - 8.2) < 0.15 and mi["width"] == 1080)]
-else:
-    print("SKIP  motion titles (needs Node.js 22+ and ffprobe)")
 for name, ok in checks:
     print(("PASS  " if ok else "FAIL  ") + name)
 sys.exit(0 if all(ok for _, ok in checks) else 1)

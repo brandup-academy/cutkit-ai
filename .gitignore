@@ -9,3 +9,5 @@ __pycache__/
 *.pyc
 .DS_Store
 rules/my-preferences.md
+.venv/
+.pip-install.log

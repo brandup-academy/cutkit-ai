@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Build a whole promo video from one project file: shots + effects -> transitions -> text cards -> music -> sound effects.
 
-  python3 scripts/build.py project.json [--keep-temp]
+  python3 scripts/build.py project.json [--keep-temp] [--version [--note "what changed"]]
+
+--version writes out/NAME_v01.mp4, _v02 ... (the next free number), keeps a copy of the project file next to each version
+(NAME_v02.json), logs it in out/versions.log, and also updates out/NAME.mp4 so the plain name is always the newest.
 
 See docs/PROJECT_FORMAT.md for every option. Lines starting with // are allowed in the project file.
 """
@@ -71,7 +74,13 @@ def fx_chain(names, W, H, d):
         out.append(FX[n].format(W=W, H=H, d=d, dm=max(0, d - 0.3)))
     return out
 
-def build(project_path, keep_temp=False):
+def _next_version(out):
+    stem, ext = os.path.splitext(out); d = os.path.dirname(out) or "."
+    used = [int(m[1]) for f in os.listdir(d) for m in [re.fullmatch(re.escape(os.path.basename(stem)) + r"_v(\d+)" + re.escape(ext), f)] if m]
+    n = max(used, default=0) + 1
+    return f"{stem}_v{n:02d}{ext}", n
+
+def build(project_path, keep_temp=False, version=False, note=None):
     pj = load(project_path)
     base = os.path.dirname(os.path.abspath(project_path))
     P = lambda p: p if os.path.isabs(p) else os.path.join(base, p)
@@ -81,6 +90,9 @@ def build(project_path, keep_temp=False):
     W, H = size; fps = pj.get("fps", 30)
     shots = pj.get("shots") or sys.exit("project needs at least one shot")
     out = P(pj.get("out", "out.mp4")); os.makedirs(os.path.dirname(out), exist_ok=True)
+    latest = None
+    if version or pj.get("versions"):
+        latest = out; out, vnum = _next_version(out)
     look = pj.get("look", [])
     warn = []
     for where in (tempfile.gettempdir(), os.path.dirname(out)):     # renders fail half-way when the disk fills up
@@ -108,7 +120,7 @@ def build(project_path, keep_temp=False):
             if "motion" in s:                                       # animated brand title rendered with HyperFrames
                 from motion import render_title
                 mo = dict(s["motion"]); mclip = os.path.join(tmp, f"motion{i}.mp4")
-                msize = next((k for k, v in SIZES.items() if v == (W, H)), "9:16")
+                msize = (W, H) if mo.get("engine", "python") == "python" else next((k for k, v in SIZES.items() if v == (W, H)), "9:16")
                 render_title(mclip, mo.pop("title"), mo.pop("kicker", ""), mo.pop("subtitle", ""), msize, d,
                              mo.pop("accent", pj.get("accent", "#B0F03E")), **mo)
                 src = ["-i", mclip]
@@ -192,7 +204,7 @@ def build(project_path, keep_temp=False):
                     continue
                 cards.append({"lines": c["lines"], "from": round(a0, 3), "to": round(b0, 3), "anim": cap.get("anim", "highlight"),
                               "char_times": [max(0.0, x - c["from"]) for x in c["char_times"]],
-                              **{k: cap[k] for k in ("font_size", "y", "accent", "color", "font", "cjk_font") if k in cap}})
+                              **{k: cap[k] for k in ("font_size", "y", "accent", "color", "font", "cjk_font", "stroke", "upper") if k in cap}})
         from make_card import layout as _layout
         logo = pj.get("logo"); logo_box = None
         if logo:
@@ -209,17 +221,34 @@ def build(project_path, keep_temp=False):
         user_cards = len(pj.get("cards", []))
         seen, boxes = {}, []
         for k, c in enumerate(cards[:user_cards]):               # the same words twice reads as a mistake
+            if "box" in c:
+                continue
             key = re.sub(r"\[\[|\]\]|\s+", " ", " ".join(c["lines"])).strip().lower()
             if key in seen:
                 warn.append(f"cards {seen[key] + 1} and {k + 1} show the same text \"{' / '.join(c['lines'])}\"")
             seen.setdefault(key, k)
         for k, c in enumerate(cards):
             a, b = float(c["from"]), float(c["to"]); f = min(0.3, (b - a) / 3)
+            if "box" in c:                                       # highlight box for screen recordings
+                if b > total + 0.01:
+                    sys.exit(f"card {k}: ends at {b}s but the video is {total:.2f}s")
+                if b - a < 1.0:
+                    warn.append(f"highlight box {k + 1} shows for only {b - a:.1f}s; hold it at least 1s so viewers find the button before it is used")
+                frames = os.path.join(tmp, f"card{k}")
+                anim_text.render_box(frames, c["box"], b - a, fps, (W, H), c.get("color", pj.get("accent", "#FFC83D")), c.get("label"),
+                                     P(pj["font"]) if pj.get("font") else None)
+                ins += ["-framerate", fps, "-i", os.path.join(frames, "%05d.png")]
+                fc.append(f"[{n}:v]format=rgba,setpts=PTS+{a}/TB[c{k}]")
+                fc.append(f"[{prev}][c{k}]overlay=0:0:eof_action=pass:enable='between(t,{a},{b})':format=auto[o{k}]")
+                prev = f"o{k}"; n += 1
+                continue
             n_chars = sum(len(re.sub(r"\[\[|\]\]|\s", "", ln)) for ln in c["lines"])
             if not c.get("char_times") and n_chars / max(0.1, b - a) > 9:
                 warn.append(f"card {k + 1} \"{' / '.join(c['lines'])}\": {n_chars} characters in {b - a:.1f}s is hard to read; show it longer or shorten it")
             if b > total + 0.01:
                 sys.exit(f"card {k}: ends at {b}s but the video is {total:.2f}s")
+            if c.get("upper", pj.get("upper")):
+                c = dict(c, lines=[ln.upper() for ln in c["lines"]])
             font = c.get("font", pj.get("font")); cjk = c.get("cjk_font", pj.get("cjk_font"))
             kw = dict(font=P(font) if font else None, cjk_font=P(cjk) if cjk else None,
                       font_index=c.get("font_index", pj.get("font_index", 0)), font_size=c.get("font_size", round(72 * W / 1080)),
@@ -240,13 +269,14 @@ def build(project_path, keep_temp=False):
             anim = c.get("anim", "fade")
             if anim in anim_text.ANIMS:                              # animated text: a PNG sequence, shifted to its start time
                 frames = os.path.join(tmp, f"card{k}")
-                anim_text.render(frames, c["lines"], b - a, fps, anim, (W, H), c.get("reveal"), char_times=c.get("char_times"), **kw)
+                anim_text.render(frames, c["lines"], b - a, fps, anim, (W, H), c.get("reveal"), char_times=c.get("char_times"),
+                                 stroke=c.get("stroke", pj.get("stroke", 0)), align=c.get("align", "left" if anim == "blocks" else "center"), **kw)
                 ins += ["-framerate", fps, "-i", os.path.join(frames, "%05d.png")]
                 fc.append(f"[{n}:v]format=rgba,setpts=PTS+{a}/TB[c{k}]")
                 fc.append(f"[{prev}][c{k}]overlay=0:0:eof_action=pass:enable='between(t,{a},{b})':format=auto[o{k}]")
             else:
                 png = os.path.join(tmp, f"card{k}.png")
-                draw_card(png, c["lines"], (W, H), **kw)
+                draw_card(png, c["lines"], (W, H), stroke=c.get("stroke", pj.get("stroke", 0)), **kw)
                 ins += ["-loop", "1", "-t", total, "-i", png]      # -loop 1, or the card vanishes after one frame
                 fc.append(f"[{n}:v]format=rgba,fade=t=in:st={a}:d={f}:alpha=1,fade=t=out:st={b - f}:d={f}:alpha=1[c{k}]")
                 y = {"fade": "0", "slide_up": f"if(lt(t,{a + f}),60*(1-(t-{a})/{f}),0)", "slide_down": f"if(lt(t,{a + f}),-60*(1-(t-{a})/{f}),0)"}.get(anim)
@@ -306,6 +336,12 @@ def build(project_path, keep_temp=False):
         for w_ in warn:
             print("  WARN", w_)
         print(f"wrote {out}  ({total:.2f}s, {W}x{H})")
+        if latest:                                               # numbered version + newest copy + project snapshot + log
+            import datetime
+            shutil.copy2(out, latest); shutil.copy2(project_path, os.path.splitext(out)[0] + ".json")
+            with open(os.path.join(os.path.dirname(out), "versions.log"), "a", encoding="utf-8") as fh:
+                fh.write(f"v{vnum:02d}  {datetime.datetime.now():%Y-%m-%d %H:%M}  {total:.2f}s  {os.path.basename(out)}  {note or ''}\n")
+            print(f"version v{vnum:02d}; newest copy at {latest}")
         return out
     finally:
         if keep_temp:
@@ -316,6 +352,8 @@ def build(project_path, keep_temp=False):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("project", nargs="?"); p.add_argument("--keep-temp", action="store_true")
+    p.add_argument("--version", action="store_true", help="save as the next numbered version (NAME_v03.mp4)")
+    p.add_argument("--note", help="what changed in this version (goes into versions.log)")
     p.add_argument("--list", action="store_true", help="list sizes, effects and transitions")
     a = p.parse_args()
     if a.list or not a.project:
@@ -324,4 +362,4 @@ if __name__ == "__main__":
         print("transitions:", ", ".join(TRANSITIONS))
         print("card anim:   fade, slide_up, slide_down,", ", ".join(anim_text.ANIMS))
         sys.exit(0)
-    build(a.project, a.keep_temp)
+    build(a.project, a.keep_temp, a.version, a.note)

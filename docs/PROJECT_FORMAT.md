@@ -15,9 +15,10 @@ A project is one JSON file. Paths are relative to that file. Lines starting with
 | `font`, `cjk_font` | system font | font files for Latin text and for Chinese/Japanese/Korean text |
 | `font_index` | 0 | face inside a `.ttc` collection |
 | `accent` | `#B0F03E` | colour of `[[highlighted]]` words |
+| `upper`, `stroke` | off, 0 | every card in capitals; outline width in pixels for every card (cards can override) |
 | `margin` | 90 px per 1080 width | safe margin on each side for text |
 | `logo` | none | `{"file", "width": 0.22, "pos": "top-center", "from", "to"}`; width is a fraction of the frame, pos is `top|center|bottom`-`left|center|right` |
-| `captions` | none | `{"file": "captions.json", "anim": "highlight", "offset": 0, "font_size", "y", "accent"}`; captions from `scripts/captions.py`, timed per word. `offset` shifts them if the audio starts later in the video |
+| `captions` | none | `{"file": "captions.json", "anim": "highlight", "offset": 0, "font_size", "y", "accent", "stroke", "upper"}`; captions from `scripts/captions.py`, timed per word. `offset` shifts them if the audio starts later in the video |
 | `music` | none | `{"file", "start", "volume"}` |
 | `sfx_dir` | project folder | folder of sound-effect files |
 | `duck` | 0.5 | music level while an effect plays |
@@ -31,7 +32,7 @@ A project is one JSON file. Paths are relative to that file. Lines starting with
 ## Shot
 | key | default | meaning |
 |---|---|---|
-| `src`, `image` or `motion` | required | a video file, a still image, or an animated brand title: `{"title", "kicker", "subtitle", "accent", "bg", "ink", "font"}` rendered with HyperFrames (optional; Node.js 22+, ffprobe, internet) |
+| `src`, `image` or `motion` | required | a video file, a still image, or an animated brand title: `{"title", "kicker", "subtitle", "accent", "bg", "ink", "font"}`. Titles are drawn by Python (no extra installs); add `"engine": "hyperframes"` to render with HyperFrames instead (Node.js 22+, ffprobe, internet) |
 | `start` | 0 | where to start in the source, seconds |
 | `dur` | required | length in the finished video, seconds |
 | `cx`, `cy` | 0.5 | crop centre, 0 = left/top, 1 = right/bottom |
@@ -54,9 +55,15 @@ A transition overlaps two shots, so the video gets shorter by the transition's l
 | `from`, `to` | required | when it shows, seconds |
 | `font_size` | 72 at 1080 wide | starting size; if any line is too wide for the safe width, every line of that card shrinks to the same size |
 | `y` | 61% of height | top of the first line, pixels |
-| `anim` | `fade` | `fade`, `slide_up`, `slide_down`, or animated text: `typewriter`, `words`, `highlight`, `pop` |
+| `anim` | `fade` | `fade`, `slide_up`, `slide_down`, or animated text: `typewriter`, `words`, `highlight`, `karaoke` (words light up in turn, outlined), `pop`, `blocks` (each line on its own coloured block that wipes in; line 1 dark, later lines in the accent colour) |
 | `reveal` | automatic | seconds the animated reveal takes; it always ends before the card does |
+| `upper` | project value | show the lines in capitals |
+| `stroke` | project value | dark outline width in pixels (karaoke picks one automatically) |
+| `align` | `center` (`left` for blocks) | `left`, `center` or `right` |
 | `font`, `cjk_font`, `font_index`, `accent`, `color` | project values | per-card overrides |
+
+A card with `"box": [x, y, w, h]` (output pixels) instead of `lines` is a highlight box for screen recordings: a rounded outline that
+lands with a small pulse, with an optional `label` above it and `color` (default: the accent). Hold it at least 1 s.
 
 ## Cue (also used for `voice` lines)
 | key | default | meaning |
@@ -65,12 +72,18 @@ A transition overlaps two shots, so the video gets shorter by the transition's l
 | `at` | required | when it starts in the video, seconds |
 | `start`, `end` | whole file | part of the audio file to use |
 | `gain` | 1.0 | multiplier on top of `sfx_gain` |
+| `text` | none | voice lines only: the words spoken. `check.py --project` listens to the result and confirms each line is heard, and `locate.py` shows it |
 
 ## Ad plan (`plan.json`, used by `scripts/ad.py`)
 Created by `ad.py new` from a recipe. Each beat has: `role`, `dur`, `guide` (what the recipe wants), `image_prompt`, `video_prompt`,
 `text` (on-screen lines), `anim`, `vo` (voiceover line, optional), `sfx_prompt` (optional), `fx`, `transition`, and the file names the
 assets must be saved to: `storyboard` (still), `file` (video), `vo_file`, `sfx_file`. `music.prompt` / `music.file` describe the music.
 `brand` points to a brand kit like `brand.example.json`. A beat with `"logo": true` shows the brand logo.
+
+## Versions
+`build.py project.json --version [--note "what changed"]` writes `NAME_v01.mp4`, `NAME_v02.mp4`, ... next to `out`, a copy of the
+project as `NAME_vNN.json`, one line per version in `versions.log`, and the newest copy at the plain `out` name. Earlier versions are
+never overwritten, so any note the user made on an older version can still be looked up.
 
 ## Sound
 Every input is converted to stereo first, so mono and stereo files mix at the same level. While a cue plays the music drops to
@@ -86,4 +99,5 @@ two passes, with peaks kept below -1.5 dBTP. Voiceover from `ad.py` plans goes i
   text, two cards overlap on screen, or a card covers the logo;
 - the logo file has no transparent background;
 - sound-effect cues or voice lines overlap, or one runs past the end of the video (it would be cut off);
+- a highlight box shows for less than 1 s;
 - there is less than 2 GB free for temporary files (below 0.5 GB the build stops before rendering).

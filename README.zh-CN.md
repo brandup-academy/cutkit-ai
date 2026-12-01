@@ -20,17 +20,21 @@
 | 画面特效 | 调色（grade / warm / cool / bw）、暗角、颗粒、锐化、闪白、抖动、色差故障、镜像 |
 | 转场 | 19 种：淡入淡出、闪白、滑动、擦除、圆形展开、像素化、缩放等 |
 | 字幕卡 | 任意 ttf/otf/ttc 字体，中英文分别指定，强调色，自动留安全边距，淡入或滑入 |
-| 动态文字 | 打字机、逐词弹出、逐词高亮、整体弹入，文字一定在镜头结束前出完 |
+| 动态文字 | 打字机、逐词弹出、逐词高亮、卡拉 OK（描边、逐词亮起）、整体弹入、彩色色块逐行擦入，文字一定在镜头结束前出完 |
 | 自动字幕 | 识别中文、英文、马来语等的语音，每个词说到时才亮起或出现，并可导出 .srt（可选功能） |
 | Logo | 放在任意角落或居中，可只在结尾出现 |
-| 品牌片头片尾 | 字母逐个弹出、光晕、强调线的动画标题，用 HyperFrames 渲染（可选功能） |
+| 品牌片头片尾 | 字母逐个弹出、光晕、强调线的动画标题，用 Python 直接画出（也可选用 HyperFrames） |
+| 录屏 | 自动剪掉画面不动又没人说话的空档；用高亮框指出按钮或输入框 |
+| 配音工具 | 列出每段说话、缩短太长的停顿、把一条配音调到指定长度（音调不变）、按句切开 |
+| 卡点 | 找出音乐的节拍，把每个剪辑点移到最近的拍子上 |
+| 改稿和版本 | 输入观众说的时间（如“0.47”）就知道那一秒是哪个镜头；每一版都保留，并记下改了什么 |
 | 质量提醒 | 字太小、字太多来不及读、镜头太短、同一段画面或文字用了两次、字幕互相重叠或压到 logo、logo 没有透明背景、晃动和闪白用太多、声音超出片尾被截断、硬盘空间不足时，出片时会提醒 |
 | 一句话广告 | 4 个广告配方、品牌资料文件、先看分镜预览、生成前报价 |
 | 音乐 | 选起点、音量，自动淡入淡出 |
 | 音效 | 按时间点放入，音效响起时自动压低音乐 |
 | 配音 | 单独一轨：每句配音响起时，音乐和音效自动让路 |
 | 音量 | 所有音频统一成立体声，成片统一到 -14 LUFS（Instagram、TikTok、YouTube 的播放音量） |
-| 检查 | 不看片也能核对：尺寸、文件大小、音量（每秒和 LUFS）、画面冻结、短暂卡顿、缩略图 |
+| 检查 | 不看片也能核对：尺寸、文件大小、音量（每秒和 LUFS）、画面冻结、短暂卡顿、带时间的画面网格，以及“听”成片、确认每句配音都在该出现的时间被听到（可选） |
 
 运行 `python3 scripts/build.py --list` 可以看到全部特效和转场的名字。
 
@@ -43,14 +47,13 @@ python3 scripts/captions.py 口播.mp4 --out captions.json --srt 口播.srt --hi
 然后在项目文件里加上 `"captions": {"file": "captions.json", "anim": "highlight"}`。
 第一次运行会下载语音模型（默认 `small`，约 0.5 GB）。品牌名、人名容易听错：用 `--hint` 提前告诉它，剩下的错字用 `--fix "错=对"` 改。发布前请读一遍字幕。
 
-## 品牌片头片尾（可选）
+## 品牌片头片尾
 
 ```bash
-npx hyperframes telemetry disable      # 可选：不向 HeyGen 发送使用统计
 python3 scripts/motion.py intro.mp4 --title "BrandUp Academy" --kicker "AI VIDEO LAB" --subtitle "Learn AI. Create better content."
 ```
 也可以直接写进项目文件的镜头里：`{"motion": {"title": "...", "kicker": "...", "subtitle": "..."}, "dur": 3}`，见 `examples/motion_project.json`。
-需要 Node.js 22+、ffprobe 和网络。详见 [docs/RESOURCES.md](docs/RESOURCES.md)。
+默认用 Python 画，不需要另外安装。想用 HyperFrames 渲染，加 `--engine hyperframes`（或在镜头里写 `"engine": "hyperframes"`），这需要 Node.js 22+、ffprobe 和网络。详见 [docs/RESOURCES.md](docs/RESOURCES.md)。
 
 ## 一句话做广告
 
@@ -73,25 +76,30 @@ python3 scripts/ad.py build ads/kopi                   # 出片；还没生成�
 选哪个镜头、放在哪一秒，要你或 AI 助手来决定；它负责把决定准确地执行出来，并且可以重复执行。
 
 ## 安装
-需要 Python 3.9+。FFmpeg 会随 `imageio-ffmpeg` 自动装好。
+只需要两样：[Claude Code](https://claude.com/claude-code) 和 Python 3.9+。然后把这句话贴进 Claude Code：
 
-**作为 Claude Code skill 安装（推荐）**
+> 从 https://github.com/brandup-academy/cutkit-ai 运行安装脚本安装 CutKit，自测全部通过后告诉我。
+
+也可以自己运行安装命令：
 ```bash
 # Mac / Linux
-git clone https://github.com/brandup-academy/cutkit-ai.git ~/.claude/skills/cutkit-ai
+curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | sh
+```
+```powershell
 # Windows (PowerShell)
-git clone https://github.com/brandup-academy/cutkit-ai.git "$env:USERPROFILE\.claude\skills\cutkit-ai"
+irm https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.ps1 | iex
 ```
-以后更新：在那个文件夹里运行 `git pull`。
-以前装在 `promo-video-editing` 文件夹的，可以照常使用和更新，或者把文件夹改名为 `cutkit-ai`。
+安装脚本会把 CutKit 放进 `~/.claude/skills/cutkit-ai`（Claude Code 读取 skill 的位置），装好 Pillow、numpy 和 `imageio-ffmpeg`（自带 ffmpeg，不用另外装），再跑一遍自测。再运行一次就是更新。
+要同时装自动字幕和配音检查，在命令前加 `CUTKIT_SUBTITLES=1`（Mac/Linux）或 `$env:CUTKIT_SUBTITLES="1"`（Windows）。
 
-**安装依赖**
+**手动安装**
 ```bash
+git clone https://github.com/brandup-academy/cutkit-ai.git ~/.claude/skills/cutkit-ai
 pip install pillow numpy imageio-ffmpeg
-pip install faster-whisper   # 只有自动字幕需要
+pip install faster-whisper   # 只有自动字幕和配音检查需要
 ```
-品牌片头片尾另外需要 Node.js 22+ 和完整的 FFmpeg（含 ffprobe）。
-已经装了 ffmpeg 就不需要 `imageio-ffmpeg`。也可以用环境变量 `FFMPEG` 指定 ffmpeg 的路径。
+已经装了 ffmpeg 就不需要 `imageio-ffmpeg`。也可以用环境变量 `FFMPEG` 指定 ffmpeg 的路径。以后更新：在那个文件夹里运行 `git pull`。
+以前装在 `promo-video-editing` 文件夹的，可以照常使用和更新，或者把文件夹改名为 `cutkit-ai`。
 
 ## 三分钟上手
 ```bash
@@ -111,8 +119,13 @@ python3 scripts/build.py examples/fx_project.json
 | `scripts/build.py` | 一键成片 |
 | `scripts/anim_text.py` | 动态文字 |
 | `scripts/captions.py` | 自动字幕（可选） |
-| `scripts/motion.py` + `motion/` | 品牌片头片尾（可选，HyperFrames） |
-| `scripts/check.py` | 检查成片 |
+| `scripts/motion.py` + `motion/` | 品牌片头片尾（Python，或 HyperFrames） |
+| `scripts/check.py` | 检查成片：画面网格、卡顿、音量、配音 |
+| `scripts/locate.py` | 查成片某一秒是什么内容 |
+| `scripts/vo.py` | 配音：分段、缩短停顿、调长度、按句切开 |
+| `scripts/beats.py` | 音乐节拍，剪辑点卡到拍子上 |
+| `scripts/trim_idle.py` | 剪掉录屏里的空档 |
+| `install.sh` / `install.ps1` | Mac/Linux 和 Windows 的一键安装 |
 | `scripts/make_card.py` | 单独画一张字幕卡 |
 | `scripts/mix_sfx.py` | 给已有视频加音效 |
 | `scripts/cut_clip.py` | 截一段无声片段，拿去 AI 工具生成音效 |
@@ -127,10 +140,10 @@ python3 scripts/build.py examples/fx_project.json
 | `AGENTS.md` / `SKILL.md` | 给 Codex / Claude Code 的说明 |
 
 ## 已知范围
-- 在 macOS、ffmpeg 7.1、Python 3.9 上测试过。脚本是纯 Python，没有 shell 脚本。
-- Windows 和 Ubuntu：每次推送代码，GitHub Actions 会用 Python 3.11 自动运行自测 `scripts/selftest.py`，做出 8 秒演示片、动态文字示例和一句话广告示例，并核对尺寸、时长和声音。自动字幕和品牌片头片尾不在这项自动测试里；Windows 和 Linux 上目前只有这一项测试。
+- 在 macOS、ffmpeg 7.1、Python 3.9 上测试过。剪辑脚本是纯 Python；只有安装脚本是 shell / PowerShell。
+- Windows 和 Ubuntu：每次推送代码，GitHub Actions 会用 Python 3.11 自动运行自测 `scripts/selftest.py`，做出 8 秒演示片、动态文字示例和一句话广告示例，并核对尺寸、时长和声音，也会测试查时间、版本、画面网格、缩短配音停顿、色块和卡拉 OK 文字、Python 片头、找节拍、剪录屏空档和高亮框。自动字幕、配音检查和 HyperFrames 片头不在这项自动测试里；Windows 和 Linux 上目前只有这一项测试。
 - 动态文字和所有脚本都是本仓库自己的代码，只依赖 Pillow、numpy 和 ffmpeg，没有打包第三方程序。
-- 品牌片头片尾调用 [HyperFrames](https://github.com/heygen-com/hyperframes)（Apache-2.0），通过 `npx` 在运行时下载，仓库里不包含它。
+- 选用 HyperFrames 片头时会调用 [HyperFrames](https://github.com/heygen-com/hyperframes)（Apache-2.0），通过 `npx` 在运行时下载，仓库里不包含它。
 - 自动字幕调用 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)（MIT），需要另外安装，仓库里不包含它和语音模型。
 - 字体不随仓库提供。不指定时会找系统里的字体；请使用你有权使用的字体。
 - `check.py` 是测量，不是试听。发布前请自己播放一遍。

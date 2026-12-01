@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """Check a finished video without watching it: size, file size, loudness, frozen picture, short stalls, contact sheet.
 
-  python3 scripts/check.py video.mp4 [--expect 1080x1920] [--sheet sheet.jpg] [--at 39.7 --at 50.3] [--max-mb 30]
+  python3 scripts/check.py video.mp4 [--expect 1080x1920] [--sheet sheet.jpg] [--grid review.jpg [--every 1]]
+                                     [--at 39.7 --at 50.3] [--max-mb 30] [--speech lines.txt | --project project.json]
+
+--grid FILE one frame every `--every` seconds (default 1), each labelled with its time (0:07), for reviewing a whole cut.
+--speech FILE  the voiceover script, one line per row: the video's speech is transcribed (faster-whisper) and every line
+            is reported as found (with its time), garbled, or MISSING. --project uses the `text` of each `voice` line
+            instead and also flags lines that play more than 0.5 s away from their `at` time. --lang en|zh|ms helps.
 
 --at T      print the loudness just before and at T, to confirm a sound effect really landed there.
 --max-mb N  fail if the file is bigger than N MB (upload limits: some forms and chat apps stop at 16-30 MB).
@@ -47,10 +53,72 @@ def lufs(path):
     except ValueError:
         return None
 
+def grid(path, out, every=1.0, cols=6, height=240):
+    """A review sheet: one frame every `every` seconds, labelled m:ss, in rows of `cols`."""
+    import tempfile, shutil, glob
+    from PIL import Image, ImageDraw
+    from make_card import _load
+    from common import find_font
+    td = tempfile.mkdtemp(prefix="grid_")
+    try:
+        run(["-i", path, "-vf", f"fps=1/{every},scale=-2:{height}", os.path.join(td, "%05d.png")])
+        frames = sorted(glob.glob(os.path.join(td, "*.png")))
+        if not frames:
+            return None
+        w0, h0 = Image.open(frames[0]).size; rows = (len(frames) + cols - 1) // cols; pad = 6
+        sheet = Image.new("RGB", (cols * (w0 + pad) + pad, rows * (h0 + pad) + pad), (24, 24, 24))
+        font = _load(find_font(), max(14, height // 9)); d = ImageDraw.Draw(sheet)
+        for k, f in enumerate(frames):
+            x, y = pad + (k % cols) * (w0 + pad), pad + (k // cols) * (h0 + pad)
+            sheet.paste(Image.open(f).convert("RGB"), (x, y))
+            t = k * every; label = f"{int(t // 60)}:{t % 60:04.1f}" if every < 1 else f"{int(t // 60)}:{int(t % 60):02d}"
+            d.rectangle((x, y, x + font.getlength(label) + 10, y + font.size + 8), fill=(0, 0, 0))
+            d.text((x + 5, y + 3), label, font=font, fill=(255, 230, 0))
+        sheet.save(out, quality=85)
+        return len(frames)
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
+
+_PUNCT = re.compile(r"[^\w\u3040-\u30ff\u3400-\u9fff]+")
+
+def _tokens(text):
+    """Lower-case words; Chinese/Japanese characters count one by one."""
+    out = []
+    for w in _PUNCT.sub(" ", text.lower()).split():
+        out += list(w) if re.search(r"[\u3040-\u30ff\u3400-\u9fff]", w) else [w]
+    return out
+
+def speech_check(path, lines, lang=None, hint=None, model="small"):
+    """Transcribe the video and find each expected line. Returns [(line, score, start, end)], score 0-1."""
+    import difflib
+    from captions import transcribe
+    words, _ = transcribe(path, model=model, lang=lang, hint=hint)
+    heard = []                                            # (token, start, end)
+    for w, a, b in words:
+        for t in _tokens(w):
+            heard.append((t, a, b))
+    toks = [h[0] for h in heard]; res = []
+    for line in lines:
+        want = _tokens(line); best = (0.0, None, None)
+        if not want or not toks:
+            res.append((line, 0.0, None, None)); continue
+        for n in range(max(1, int(len(want) * 0.6)), int(len(want) * 1.4) + 2):
+            for i in range(0, max(1, len(toks) - n + 1)):
+                r = difflib.SequenceMatcher(None, want, toks[i:i + n]).ratio()
+                if r > best[0]:
+                    best = (r, heard[i][1], heard[min(i + n, len(heard)) - 1][2])
+        res.append((line,) + best)
+    return res, words
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("video"); p.add_argument("--expect"); p.add_argument("--sheet"); p.add_argument("--at", type=float, action="append", default=[]); p.add_argument("--silent-ok", action="store_true", help="a clip with no audio track is fine (e.g. a title used as a shot)")
     p.add_argument("--max-mb", type=float, help="fail if the file is larger than this many MB")
+    p.add_argument("--grid", help="write a review sheet: one labelled frame per --every seconds")
+    p.add_argument("--every", type=float, default=1.0)
+    p.add_argument("--speech", help="voiceover script, one line per row, to check against what is actually heard")
+    p.add_argument("--project", help="project file: check the `text` of each voice line, and its timing")
+    p.add_argument("--lang"); p.add_argument("--hint", help="names to spell right, e.g. \"Kopi Pagi, WhatsApp\"")
     a = p.parse_args()
     ok = True
     i = info(a.video)
@@ -92,6 +160,32 @@ def main():
         n = 12; step = max(i["duration"] / n, 0.1)
         run(["-i", a.video, "-vf", f"fps=1/{step:.3f},scale=-2:320,tile={n}x1", "-frames:v", "1", a.sheet])
         print("  contact sheet:", a.sheet)
+    expected = []
+    if a.speech:
+        with open(a.speech, encoding="utf-8") as fh:
+            expected = [(ln.strip(), None) for ln in fh if ln.strip()]
+    if a.project:
+        from build import load
+        expected += [(v["text"], float(v["at"])) for v in load(a.project).get("voice", []) if v.get("text")]
+    if expected:
+        found, words = speech_check(a.video, [e[0] for e in expected], a.lang, a.hint)
+        print(f"  speech: {len(words)} words heard")
+        for (line, at), (_, score, t0, t1) in zip(expected, found):
+            short = line if len(line) <= 48 else line[:45] + "..."
+            if score >= 0.75:
+                msg = f"  heard   {t0:6.2f}s  \"{short}\""
+                if at is not None and abs(t0 - at) > 0.5:
+                    msg += f"   WARN expected at {at:.2f}s"
+                print(msg)
+            elif score >= 0.45:
+                print(f"  WARN unclear at {t0:.2f}s ({score:.0%} match): \"{short}\" may be cut, covered by music or misread")
+            else:
+                print(f"  FAIL missing: \"{short}\""); ok = False
+        if words and i["duration"] - words[-1][2] < 0.15:
+            print("  WARN speech runs right up to the last frame: the last word may be cut off")
+    if a.grid:
+        n = grid(a.video, a.grid, a.every)
+        print(f"  review sheet: {a.grid} ({n} frames, one every {a.every:g}s)")
     print("  result:", "OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)
 

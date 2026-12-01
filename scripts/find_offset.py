@@ -5,8 +5,8 @@
 prints: recording frame i matches original frame i+LAG  (30 fps). Needs numpy.
 """
 import argparse, subprocess, tempfile, os
-import numpy as np
 from common import ffmpeg
+import numpy as np
 
 def frames(ff, path):
     with tempfile.NamedTemporaryFile(suffix=".raw", delete=False) as t: tmp = t.name

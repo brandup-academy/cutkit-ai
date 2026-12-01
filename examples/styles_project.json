@@ -1,0 +1,46 @@
+{
+ "out": "out/styles_9x16.mp4",
+ "size": "9:16",
+ "fade": 0.2,
+ "accent": "#FFC83D",
+ "upper": true,
+ "music": {
+  "file": "demo_assets/music.wav",
+  "start": 2
+ },
+ "shots": [
+  {
+   "src": "demo_assets/clip_b.mp4",
+   "start": 0,
+   "dur": 3.0,
+   "cx": 0.5
+  },
+  {
+   "src": "demo_assets/clip_c.mp4",
+   "start": 0,
+   "dur": 3.0,
+   "cx": 0.5
+  }
+ ],
+ "cards": [
+  {
+   "lines": [
+    "Morning rush?",
+    "No time for coffee?"
+   ],
+   "from": 0.2,
+   "to": 2.9,
+   "anim": "blocks",
+   "font_size": 120
+  },
+  {
+   "lines": [
+    "Every [[shot]] is AI"
+   ],
+   "from": 3.1,
+   "to": 5.9,
+   "anim": "karaoke",
+   "font_size": 96
+  }
+ ]
+}
