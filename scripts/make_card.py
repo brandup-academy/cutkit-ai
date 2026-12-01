@@ -4,7 +4,7 @@
   python3 scripts/make_card.py card.png "YOU CAN [[PLAY IT]]" "RIGHT NOW." [--size 1080x1920] [--font F] [--cjk-font F]
 
 [[double brackets]] colour a phrase with the accent colour. Text shrinks until it fits the safe width
-(a 180 px margin on each side of a 1080-wide frame, scaled for other widths). Needs Pillow.
+(a 90 px margin on each side of a 1080-wide frame, scaled for other widths; change it with --margin). Needs Pillow.
 """
 import argparse, re, sys
 from PIL import Image, ImageDraw, ImageFont

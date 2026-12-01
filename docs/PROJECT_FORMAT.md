@@ -23,6 +23,10 @@ A project is one JSON file. Paths are relative to that file. Lines starting with
 | `duck` | 0.5 | music level while an effect plays |
 | `sfx_gain` | 1.4 | base gain for effects |
 | `cues` | `[]` | sound-effect cues |
+| `voice` | `[]` | voiceover lines, same format as cues; music and effects dip under them |
+| `voice_dir` | `sfx_dir` | folder of voiceover files |
+| `voice_duck` | 0.3 | roughly how far music and effects drop while a voice line plays (0.3 = to about a third) |
+| `loudness` | -14 | final loudness in LUFS (what Instagram, TikTok and YouTube play back at); `null` leaves the level as mixed |
 
 ## Shot
 | key | default | meaning |
@@ -54,7 +58,7 @@ A transition overlaps two shots, so the video gets shorter by the transition's l
 | `reveal` | automatic | seconds the animated reveal takes; it always ends before the card does |
 | `font`, `cjk_font`, `font_index`, `accent`, `color` | project values | per-card overrides |
 
-## Cue
+## Cue (also used for `voice` lines)
 | key | default | meaning |
 |---|---|---|
 | `file` | required | audio file inside `sfx_dir` |
@@ -68,6 +72,18 @@ Created by `ad.py new` from a recipe. Each beat has: `role`, `dur`, `guide` (wha
 assets must be saved to: `storyboard` (still), `file` (video), `vo_file`, `sfx_file`. `music.prompt` / `music.file` describe the music.
 `brand` points to a brand kit like `brand.example.json`. A beat with `"logo": true` shows the brand logo.
 
+## Sound
+Every input is converted to stereo first, so mono and stereo files mix at the same level. While a cue plays the music drops to
+`duck`. While a voice line plays, music and effects are compressed under it. The mix is then measured and set to `loudness` LUFS in
+two passes, with peaks kept below -1.5 dBTP. Voiceover from `ad.py` plans goes into `voice` automatically.
+
 ## Warnings
-`build.py` prints `WARN` lines (the video is still made) when a shot is shorter than 0.8 s, when a card has more than about
-9 characters per second to read, or when a line had to shrink below 40 px (at 1080 wide) to fit the safe margins.
+`build.py` prints `WARN` lines (the video is still made) when:
+- a shot is shorter than 0.8 s, or two shots use the same part of a clip (or the same image);
+- `shake` is on more than one shot, `flash` or `glitch` on more than two, or any of them is in `look`;
+- a source has a very different shape from the frame and no `cx`/`cy` was set (check the subject is still in frame);
+- a card has more than about 9 characters per second to read, a line shrank below 40 px (at 1080 wide), two cards show the same
+  text, two cards overlap on screen, or a card covers the logo;
+- the logo file has no transparent background;
+- sound-effect cues or voice lines overlap, or one runs past the end of the video (it would be cut off);
+- there is less than 2 GB free for temporary files (below 0.5 GB the build stops before rendering).

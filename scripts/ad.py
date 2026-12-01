@@ -146,7 +146,7 @@ def cmd_build(a):
     plan, rows, problems, need = analyse(d)
     brand = _brand(plan, d); beats = plan["beats"]
     starts, total = _timeline(beats)
-    shots, cards, cues, stills = [], [], [], 0
+    shots, cards, cues, voice, stills = [], [], [], [], 0
     for b, t0 in zip(beats, starts):
         dur = float(b["dur"])
         common = {k: b[k] for k in ("fx", "transition", "zoom", "cx", "cy", "speed") if k in b}
@@ -159,13 +159,14 @@ def cmd_build(a):
         if b.get("text"):
             cards.append({"lines": b["text"], "from": round(t0 + 0.25, 2), "to": round(t0 + dur - 0.15, 2), "anim": b.get("anim", "fade"),
                           **({"font_size": b["font_size"]} if b.get("font_size") else {})})
-        if b.get("vo") and _exists(d, b.get("vo_file")):
-            cues.append({"file": b["vo_file"], "at": round(t0 + 0.15, 2), "gain": 0.85})
+        if b.get("vo") and _exists(d, b.get("vo_file")):           # voiceover gets its own track: music and effects dip under it
+            voice.append({"file": b["vo_file"], "at": round(t0 + 0.15, 2)})
         if _exists(d, b.get("sfx_file")):
             sd = info(os.path.join(d, b["sfx_file"]))["duration"]
             cues.append({"file": b["sfx_file"], "at": round(t0 + float(b.get("sfx_at", 0)), 2), "end": round(min(sd, dur), 2), "gain": float(b.get("sfx_gain", 0.8))})
     slug = re.sub(r"[^a-z0-9]+", "_", (plan.get("title") or "ad").lower()).strip("_") or "ad"
-    pj = {"out": f"out/{slug}{'_animatic' if stills else ''}.mp4", "size": plan["size"], "shots": shots, "cards": cards, "cues": cues, "sfx_dir": "."}
+    pj = {"out": f"out/{slug}{'_animatic' if stills else ''}.mp4", "size": plan["size"], "shots": shots, "cards": cards, "cues": cues,
+          "voice": voice, "sfx_dir": "."}
     for k in ("accent", "font", "cjk_font", "font_index"):
         if brand.get(k) is not None:
             pj[k] = brand[k]

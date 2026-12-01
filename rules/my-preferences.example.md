@@ -1,9 +1,11 @@
 # My preferences (example)
 
 Copy this file to `my-preferences.md` and edit it. An AI assistant should follow it over `general.md` where they differ.
+`my-preferences.md` is not published (it is in `.gitignore`), so brand details and client rules can go there.
 
-- No logo in the top banner or the bottom-left corner.
-- If a banner is used, top and bottom are the same solid colour.
-- Titles: a Copperplate-style face for English, a Song-style face for Chinese, no underline under Chinese.
-- Never mention how long the project took or what it cost.
-- End card says: COMMENT "PLAY" / I'LL SEND YOU THE LINK.
+- Brand colours: accent #XXXXXX for highlighted words; titles on a dark background.
+- Fonts: one display face for English titles, one for Chinese; no underline under Chinese.
+- Logo: top-right, 20% of the frame width, on every shot; never in the bottom-left corner.
+- Captions: English large, second language small underneath.
+- End card: one call to action, for example COMMENT "LINK" / WE'LL SEND IT TO YOU.
+- Never mention how long a project took or what it cost.

@@ -4,9 +4,9 @@
   "size": [1080, 1920],
   "fps": 30,
   "shots": [
-    {"src": "demo_assets/clip_a.mp4", "start": 0.5, "dur": 3.0},
+    {"src": "demo_assets/clip_a.mp4", "start": 0.5, "dur": 3.0, "cx": 0.5},
     {"src": "demo_assets/clip_b.mp4", "start": 1.0, "dur": 2.5, "cx": 0.4},
-    {"src": "demo_assets/clip_c.mp4", "start": 0.0, "dur": 2.5, "zoom": 0}
+    {"src": "demo_assets/clip_c.mp4", "start": 0.0, "dur": 2.5, "zoom": 0, "cx": 0.5}
   ],
   "cards": [
     {"lines": ["THIS IS A [[DEMO]]", "一句话，做一条短片"], "from": 0.4, "to": 2.8},

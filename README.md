@@ -45,11 +45,13 @@ Needs Python 3.9+. FFmpeg comes with `imageio-ffmpeg`; if you already have ffmpe
 | Auto subtitles | Recognises speech in English, Chinese, Malay and more; each word lights up as it is spoken; exports `.srt` (optional) |
 | Logo | Any corner or centred; can appear only at the end |
 | Brand intro and outro | Animated title with letter-by-letter reveal, rendered with HyperFrames (optional) |
-| Quality warnings | Warns when text is too small, too dense to read in time, or a shot is too short |
+| Quality warnings | Warns about text too small or too dense to read, shots too short, the same footage or text used twice, cards overlapping each other or the logo, a logo with no transparent background, overused shake or flash, sound cut off at the end, and low disk space |
 | One-sentence ad | 4 ad recipes, a brand profile file, a storyboard preview first, and a cost quote before anything is generated |
 | Music | Start point, volume, automatic fade in and out |
 | Sound effects | Placed by time; the music dips automatically under each one |
-| Checks | Verify without watching: size, loudness per second, frozen frames, contact sheet |
+| Voiceover | Its own track: music and effects dip under every line so the voice stays clear |
+| Loudness | Every input made stereo, and the finished mix set to -14 LUFS, the level Instagram, TikTok and YouTube play at |
+| Checks | Verify without watching: size, file size, loudness (per second and LUFS), frozen pictures, short stutters, contact sheet |
 
 Run `python3 scripts/build.py --list` for every effect, transition and text animation name.
 

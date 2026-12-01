@@ -19,4 +19,6 @@ run(["-f", "lavfi", "-t", "2", "-i", "anoisesrc=c=brown:r=48000:a=0.9",
      "-af", "afade=t=in:d=0.05,afade=t=out:st=0.3:d=1.7,pan=stereo|c0=c0|c1=c0", os.path.join(out, "sfx", "boom.wav")])
 run(["-f", "lavfi", "-t", "1.2", "-i", "sine=f=660:r=48000",
      "-af", "vibrato=f=9:d=0.6,afade=t=out:st=0.2:d=1.0,volume=0.8,pan=stereo|c0=c0|c1=c0", os.path.join(out, "sfx", "chime.wav")])
+run(["-f", "lavfi", "-t", "2", "-i", "sine=f=1000:r=48000",      # a stand-in "voice": a 1 kHz tone that pulses like speech
+     "-af", "tremolo=f=4:d=0.9,afade=t=in:d=0.05,afade=t=out:st=1.8:d=0.2,volume=0.5,pan=stereo|c0=c0|c1=c0", os.path.join(out, "voice.wav")])
 print("demo assets in", out)

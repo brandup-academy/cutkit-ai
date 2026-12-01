@@ -19,9 +19,10 @@ A toolkit that builds a short promo video from one JSON project file using ffmpe
 2. Inspect the footage before choosing shots: use `python3 scripts/check.py FILE --sheet sheet.jpg` and look at the contact sheet. Do not guess what a clip contains.
 3. Write a project file (see `docs/PROJECT_FORMAT.md`; `examples/demo_project.json` and `examples/fx_project.json` are working examples). Run `python3 scripts/build.py --list` for the valid effect, transition and text-animation names.
 4. Build: `python3 scripts/build.py project.json`. It stops with a plain message if a shot, card or cue does not fit; fix the project file, do not work around the check.
-5. Sound effects: `python3 scripts/cut_clip.py SRC START clip.mp4` makes a 6 s silent clip for a video-to-sound-effect tool. Generating audio usually costs credits: tell the user the cost and get a yes first. Add the result as a cue; trim with `start`/`end` so the loud part lands on the action.
-6. Verify: `python3 scripts/check.py out.mp4 --expect WxH --at T ...` for each cue time, plus `--sheet`. Look at the sheet.
-7. Report what you measured and say plainly that you did not listen to or watch the result. Name anything that is approximate.
+5. Sound effects: `python3 scripts/cut_clip.py SRC START clip.mp4` makes a 6 s silent clip for a video-to-sound-effect tool. Generating audio usually costs credits: tell the user the cost and get a yes first. Add the result as a cue; trim with `start`/`end` so the loud part lands on the action. Put voiceover in `voice`, not `cues`: music and effects then dip under it automatically.
+6. Verify: `python3 scripts/check.py out.mp4 --expect WxH --at T ...` for each cue time, plus `--sheet`. Look at the sheet. Read every `WARN` line from `build.py` and `check.py` (short stalls, loudness, file size) and fix it.
+7. Before sending a new version, go through the user's earlier notes one by one and confirm each is fixed, using the sheet and `check.py --at`. Do not hand the user the job of finding what is still wrong.
+8. Report what you measured and say plainly that you did not listen to or watch the result. Name anything that is approximate.
 
 ## One-sentence ad workflow (`scripts/ad.py`)
 Use this when the user asks for an ad from a short description.
@@ -46,7 +47,16 @@ Needs Node.js 22+, ffprobe (full FFmpeg) and internet. Before the first render, 
 Only put words the user supplied in a motion title. Do not put URLs in it.
 
 ## Warnings
-Read the `WARN` lines `build.py` prints (too-short shots, text too dense to read, text shrunk to fit) and fix them before showing the result.
+Read the `WARN` lines and fix them before showing the result. `build.py` warns about: too-short shots; footage or images used twice;
+`shake` on more than one shot or `flash`/`glitch` on more than two; heavily cropped sources with no `cx`/`cy`; text too dense to read,
+shrunk to fit, repeated, overlapping another card or covering the logo; a logo with no transparent background; sound effects or voice
+lines that overlap or run past the end of the video; low disk space. `check.py` warns about frozen pictures, short stalls (0.1-1 s of
+repeated frames), near-silent seconds, and loudness far from -14 LUFS.
+
+## Reading the user's notes
+- Times like "0.47-0.50" or "1.11" mean minutes and seconds (0:47-0:50, 1:11), measured in the version the user watched.
+- "Remove 0.04" means remove that moment, not the whole shot. When a note is unclear, ask before cutting.
+- Map each time to its shot before editing; transitions shift later shots earlier.
 
 ## Conventions
 - Card and cue times refer to the finished timeline. Each transition shortens the timeline by its duration.
@@ -55,4 +65,4 @@ Read the `WARN` lines `build.py` prints (too-short shots, text too dense to read
 - To add sound to a screen recording of an earlier render, run `scripts/find_offset.py` first and prefer the original render.
 
 ## Setup
-Python 3.9+, `pip install pillow numpy imageio-ffmpeg` (or ffmpeg on PATH / `FFMPEG` env var). `python3 scripts/selftest.py` must print five PASS lines.
+Python 3.9+, `pip install pillow numpy imageio-ffmpeg` (or ffmpeg on PATH / `FFMPEG` env var). `python3 scripts/selftest.py` must end with every check marked PASS (optional checks may print SKIP).
