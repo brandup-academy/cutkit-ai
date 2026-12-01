@@ -19,10 +19,10 @@ jobs:
       - name: Self test
         run: python scripts/selftest.py
 
-  # The one-command installers, run the way a customer runs them. They download main, so this only runs on pushes to main.
+  # Run the checked-out installers against the public main payload, the same download customers receive.
   # Ubuntu uses the system Python, which refuses user installs (PEP 668), so it also tests the private-environment fallback.
   install:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
@@ -33,8 +33,10 @@ jobs:
       - name: Install (Mac/Linux script)
         if: runner.os != 'Windows'
         env:
-          CUTKIT_DIR: ${{ runner.temp }}/cutkit-ai
-        run: sh install.sh
+          CUTKIT_AGENT: codex
+        run: |
+          sh install.sh
+          test -f "$HOME/.agents/skills/cutkit-ai/SKILL.md"
       - uses: actions/setup-python@v7
         if: runner.os == 'Windows'
         with:
@@ -43,8 +45,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         env:
-          CUTKIT_DIR: ${{ runner.temp }}\cutkit-ai
-        run: .\install.ps1
+          CUTKIT_AGENT: codex
+        run: |
+          .\install.ps1
+          if (-not (Test-Path "$env:USERPROFILE\.agents\skills\cutkit-ai\SKILL.md")) { throw "Codex skill is missing" }
       - name: Zip install, then update it (Mac/Linux script)
         if: runner.os != 'Windows'
         env:

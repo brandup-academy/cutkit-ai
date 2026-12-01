@@ -13,27 +13,36 @@ The AI assistant writes the plan, you generate the shots, and CutKit cuts them i
 
 ## Quick start
 
-You need two things: [Claude Code](https://claude.com/claude-code) and Python 3.9+. Then paste this sentence into Claude Code:
+You need Python 3.9+ and either Codex or [Claude Code](https://claude.com/claude-code). In Codex, paste this request:
+
+> Install CutKit from https://github.com/brandup-academy/cutkit-ai using its installer with CUTKIT_AGENT=codex. Run the self-test and report the result.
+
+In Claude Code, use:
 
 > Install CutKit from https://github.com/brandup-academy/cutkit-ai by running its install script, then tell me when the self-test passes.
 
 Or run the installer yourself:
 
 ```bash
-# Mac / Linux
-curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | sh
+# Mac / Linux, for Codex
+curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | CUTKIT_AGENT=codex sh
 ```
 
 ```powershell
-# Windows (PowerShell)
+# Windows (PowerShell), for Codex
+$env:CUTKIT_AGENT = "codex"
 irm https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.ps1 | iex
 ```
 
-The installer puts CutKit in `~/.claude/skills/cutkit-ai` (where Claude Code looks for skills), installs Pillow, numpy and `imageio-ffmpeg` (which includes ffmpeg, so there is nothing else to install), and runs the self-test. The self-test makes copyright-free practice footage, builds a few short videos and checks them; every line should start with `PASS`. Running the installer again updates CutKit. Add `CUTKIT_SUBTITLES=1` (Mac/Linux) or `$env:CUTKIT_SUBTITLES="1"` (Windows) before it to also install auto subtitles and the voice check.
+The installer places the Codex skill in `~/.agents/skills/cutkit-ai`. For Claude Code, set `CUTKIT_AGENT` to `claude` or leave it unset. Its skill goes in `~/.claude/skills/cutkit-ai`. An explicit `CUTKIT_DIR` overrides either destination. Rerun the same command to update the chosen installation and keep its private preferences.
 
-Then open Claude Code and describe the ad you want, for example: *"Make a 15-second ad for my cold brew coffee."*
+The installer installs Pillow, numpy and `imageio-ffmpeg`, then builds and checks short practice videos. Required checks should say `PASS`. Optional speech checks can say `SKIP`. To enable speech support, also set `CUTKIT_SUBTITLES=1` in the installer's environment.
+
+Open a new chat in your chosen agent. In Codex, type `$cutkit-ai` to select the skill. Describe the ad you want, for example: *"Make a 15-second ad for my cold brew coffee."*
 
 <details><summary>Install by hand</summary>
+
+For Codex, use `~/.agents/skills/cutkit-ai` in both commands below.
 
 ```bash
 git clone https://github.com/brandup-academy/cutkit-ai.git ~/.claude/skills/cutkit-ai

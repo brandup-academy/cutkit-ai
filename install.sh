@@ -1,16 +1,22 @@
 #!/bin/sh
 # CutKit installer for macOS and Linux.
 #   curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | sh
-# Installs (or updates) CutKit as a Claude Code skill in ~/.claude/skills/cutkit-ai, installs its Python packages
+# Installs (or updates) CutKit for the selected agent, installs its Python packages
 # (ffmpeg comes with them), and runs the self-test. Nothing outside that folder and your Python packages is changed.
-#   CUTKIT_DIR=/some/folder      install somewhere else
+#   CUTKIT_AGENT=codex          install in ~/.agents/skills/cutkit-ai (default agent: claude)
+#   CUTKIT_DIR=/some/folder     override the selected agent's install folder
 #   CUTKIT_SUBTITLES=1           also install automatic subtitles and the voice check (faster-whisper, ~0.5 GB model on first use)
 #   CUTKIT_ZIP=1                 download a zip even if git is installed;  CUTKIT_SKIP_TEST=1  skip the self-test
 # Running it again updates CutKit (git or zip install); your rules/my-preferences.md is never touched.
 set -e
 REPO="https://github.com/brandup-academy/cutkit-ai"
-DEST="${CUTKIT_DIR:-$HOME/.claude/skills/cutkit-ai}"
 say() { printf '%s\n' "$*"; }
+case "${CUTKIT_AGENT:-claude}" in
+  claude) agent_name="Claude Code"; skill_dir=".claude/skills" ;;
+  codex)  agent_name="Codex"; skill_dir=".agents/skills" ;;
+  *) say "CUTKIT_AGENT must be claude or codex."; exit 1 ;;
+esac
+DEST="${CUTKIT_DIR:-$HOME/$skill_dir/cutkit-ai}"
 
 PY=""
 for c in python3 python; do
@@ -38,7 +44,7 @@ fetch_zip() {   # download main as a zip and copy it into $DEST; files CutKit do
 is_cutkit() { [ -f "$1/SKILL.md" ] && grep -q "^name: cutkit-ai" "$1/SKILL.md"; }
 
 mkdir -p "$(dirname "$DEST")"
-if [ -d "$DEST/.git" ]; then
+if is_cutkit "$DEST" && [ -e "$DEST/.git" ]; then
   say "Updating CutKit in $DEST"
   git -C "$DEST" pull --ff-only
 elif is_cutkit "$DEST"; then
@@ -78,4 +84,4 @@ if ! "$PY" "$DEST/scripts/selftest.py"; then
 fi
 say ""
 say "CutKit is installed in $DEST."
-say "Open Claude Code and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee."
+say "Open $agent_name and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee."

@@ -6,7 +6,7 @@
 ```bash
 python3 scripts/selftest.py
 ```
-最后应该看到 5 行 `PASS`。看到 `ffmpeg not found`，说明还没装 ffmpeg，按 README 的"安装"处理。
+最后每个必测项都应显示 `PASS`，可选语音检查在未安装语音组件时会显示 `SKIP`。看到 `ffmpeg not found`，说明还没装 ffmpeg，按 README 的"安装"处理。
 
 ## 第 2 步：看成片和项目文件
 - 成片：`examples/out/demo_9x16.mp4`
