@@ -45,3 +45,27 @@ jobs:
         env:
           CUTKIT_DIR: ${{ runner.temp }}\cutkit-ai
         run: .\install.ps1
+      - name: Zip install, then update it (Mac/Linux script)
+        if: runner.os != 'Windows'
+        env:
+          CUTKIT_DIR: ${{ runner.temp }}/cutkit-zip
+          CUTKIT_ZIP: "1"
+          CUTKIT_SKIP_TEST: "1"
+        run: |
+          sh install.sh
+          echo "keep me" > "$CUTKIT_DIR/rules/my-preferences.md"
+          sh install.sh | grep "zip download"
+          grep -q "keep me" "$CUTKIT_DIR/rules/my-preferences.md"
+      - name: Zip install, then update it (Windows script)
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          CUTKIT_DIR: ${{ runner.temp }}\cutkit-zip
+          CUTKIT_ZIP: "1"
+          CUTKIT_SKIP_TEST: "1"
+        run: |
+          .\install.ps1
+          Set-Content -Path "$env:CUTKIT_DIR\rules\my-preferences.md" -Value "keep me"
+          $out = .\install.ps1 6>&1 | Out-String
+          if ($out -notmatch "zip download") { throw "the second run did not update the zip install" }
+          if (-not (Select-String -Path "$env:CUTKIT_DIR\rules\my-preferences.md" -Pattern "keep me" -Quiet)) { throw "preferences were overwritten" }

@@ -5,6 +5,8 @@
 # (ffmpeg comes with them), and runs the self-test. Nothing outside that folder and your Python packages is changed.
 #   CUTKIT_DIR=/some/folder      install somewhere else
 #   CUTKIT_SUBTITLES=1           also install automatic subtitles and the voice check (faster-whisper, ~0.5 GB model on first use)
+#   CUTKIT_ZIP=1                 download a zip even if git is installed;  CUTKIT_SKIP_TEST=1  skip the self-test
+# Running it again updates CutKit (git or zip install); your rules/my-preferences.md is never touched.
 set -e
 REPO="https://github.com/brandup-academy/cutkit-ai"
 DEST="${CUTKIT_DIR:-$HOME/.claude/skills/cutkit-ai}"
@@ -25,23 +27,32 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 
+fetch_zip() {   # download main as a zip and copy it into $DEST; files CutKit does not ship (your preferences, .venv) are kept
+  tmp=$(mktemp -d)
+  curl -fsSL "$REPO/archive/refs/heads/main.zip" -o "$tmp/cutkit.zip"
+  unzip -q "$tmp/cutkit.zip" -d "$tmp"
+  mkdir -p "$DEST"
+  cp -R "$tmp/cutkit-ai-main/." "$DEST/"
+  rm -rf "$tmp"
+}
+is_cutkit() { [ -f "$1/SKILL.md" ] && grep -q "^name: cutkit-ai" "$1/SKILL.md"; }
+
 mkdir -p "$(dirname "$DEST")"
 if [ -d "$DEST/.git" ]; then
   say "Updating CutKit in $DEST"
   git -C "$DEST" pull --ff-only
+elif is_cutkit "$DEST"; then
+  say "Updating CutKit in $DEST (zip download)"
+  fetch_zip
 elif [ -e "$DEST" ]; then
   say "$DEST already exists and is not a CutKit download. Move it away, or set CUTKIT_DIR to install somewhere else."
   exit 1
-elif command -v git >/dev/null 2>&1; then
+elif command -v git >/dev/null 2>&1 && [ "${CUTKIT_ZIP:-0}" != "1" ]; then
   say "Downloading CutKit to $DEST"
   git clone --depth 1 --quiet "$REPO.git" "$DEST"
 else
   say "Downloading CutKit (zip) to $DEST"
-  tmp=$(mktemp -d)
-  curl -fsSL "$REPO/archive/refs/heads/main.zip" -o "$tmp/cutkit.zip"
-  unzip -q "$tmp/cutkit.zip" -d "$tmp"
-  mv "$tmp/cutkit-ai-main" "$DEST"
-  rm -rf "$tmp"
+  fetch_zip
 fi
 
 PKGS="pillow numpy imageio-ffmpeg"
@@ -59,6 +70,7 @@ if ! "$PY" -m pip install --user --quiet --disable-pip-version-check $PKGS >"$LO
 fi
 rm -f "$LOG"
 
+if [ "${CUTKIT_SKIP_TEST:-0}" = "1" ]; then say "CutKit is installed in $DEST (self-test skipped)."; exit 0; fi
 say "Running the self-test (about two minutes)..."
 if ! "$PY" "$DEST/scripts/selftest.py"; then
   say "The self-test reported a FAIL line above. CutKit is installed in $DEST, but check that line before using it."

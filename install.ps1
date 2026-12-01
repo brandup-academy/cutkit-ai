@@ -4,6 +4,8 @@
 # packages (ffmpeg comes with them), and runs the self-test.
 #   $env:CUTKIT_DIR = "D:\tools\cutkit-ai"     install somewhere else
 #   $env:CUTKIT_SUBTITLES = "1"                also install automatic subtitles and the voice check (faster-whisper)
+#   $env:CUTKIT_ZIP = "1"                      download a zip even if git is installed;  $env:CUTKIT_SKIP_TEST = "1"  skip the self-test
+# Running it again updates CutKit (git or zip install); your rules\my-preferences.md is never touched.
 # Problems stop the installer with a red message; they never close the PowerShell window.
 & {
     $ErrorActionPreference = "Stop"
@@ -28,25 +30,36 @@
     }
     $PyExe = $Py[0]; $PyPre = @($Py | Select-Object -Skip 1)
 
+    # Download main as a zip and copy it into $Dest; files CutKit does not ship (your preferences, .venv) are kept.
+    function Get-CutKitZip {
+        $tmp = Join-Path $env:TEMP ("cutkit_" + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path $tmp | Out-Null
+        Invoke-WebRequest "$Repo/archive/refs/heads/main.zip" -OutFile (Join-Path $tmp "cutkit.zip") -UseBasicParsing
+        Expand-Archive (Join-Path $tmp "cutkit.zip") -DestinationPath $tmp
+        New-Item -ItemType Directory -Force -Path $Dest | Out-Null
+        Copy-Item -Path (Join-Path $tmp "cutkit-ai-main\*") -Destination $Dest -Recurse -Force
+        Remove-Item -Recurse -Force $tmp
+    }
+    $skill = Join-Path $Dest "SKILL.md"
+    $isCutKit = (Test-Path $skill) -and (Select-String -Path $skill -Pattern "^name: cutkit-ai" -Quiet)
+
     New-Item -ItemType Directory -Force -Path (Split-Path $Dest) | Out-Null
     if (Test-Path (Join-Path $Dest ".git")) {
         Write-Host "Updating CutKit in $Dest"
         git -C $Dest pull --ff-only
         if ($LASTEXITCODE -ne 0) { throw "git could not update $Dest (see the message above)." }
+    } elseif ($isCutKit) {
+        Write-Host "Updating CutKit in $Dest (zip download)"
+        Get-CutKitZip
     } elseif (Test-Path $Dest) {
         throw "$Dest already exists and is not a CutKit download. Move it away, or set CUTKIT_DIR to install somewhere else."
-    } elseif (Get-Command git -ErrorAction SilentlyContinue) {
+    } elseif ((Get-Command git -ErrorAction SilentlyContinue) -and $env:CUTKIT_ZIP -ne "1") {
         Write-Host "Downloading CutKit to $Dest"
         git clone --depth 1 --quiet "$Repo.git" $Dest
         if ($LASTEXITCODE -ne 0) { throw "git could not download CutKit (see the message above)." }
     } else {
         Write-Host "Downloading CutKit (zip) to $Dest"
-        $tmp = Join-Path $env:TEMP ("cutkit_" + [guid]::NewGuid())
-        New-Item -ItemType Directory -Path $tmp | Out-Null
-        Invoke-WebRequest "$Repo/archive/refs/heads/main.zip" -OutFile (Join-Path $tmp "cutkit.zip") -UseBasicParsing
-        Expand-Archive (Join-Path $tmp "cutkit.zip") -DestinationPath $tmp
-        Move-Item (Join-Path $tmp "cutkit-ai-main") $Dest
-        Remove-Item -Recurse -Force $tmp
+        Get-CutKitZip
     }
 
     $Pkgs = @("pillow", "numpy", "imageio-ffmpeg")
@@ -55,6 +68,7 @@
     & $PyExe @PyPre -m pip install --user --quiet --disable-pip-version-check @Pkgs
     if ($LASTEXITCODE -ne 0) { throw "pip could not install the packages (see the message above)." }
 
+    if ($env:CUTKIT_SKIP_TEST -eq "1") { Write-Host "CutKit is installed in $Dest (self-test skipped)."; return }
     Write-Host "Running the self-test (about two minutes)..."
     & $PyExe @PyPre (Join-Path $Dest "scripts\selftest.py")
     if ($LASTEXITCODE -ne 0) { throw "The self-test reported a FAIL line above. CutKit is installed in $Dest, but check that line before using it." }
