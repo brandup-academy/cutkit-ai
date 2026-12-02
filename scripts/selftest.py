@@ -92,6 +92,25 @@ checks += [(f"voiceover: a 2s pause is tightened (3.2s -> {tl:.1f}s)", 1.5 < tl 
 sr = py("build.py", os.path.join(root, "examples", "styles_project.json"))
 si = info(os.path.join(root, "examples", "out", "styles_9x16.mp4")) if sr.returncode == 0 else {"duration": 0}
 checks += [("text styles: blocks and karaoke example builds (6.0s)", abs(si["duration"] - 6.0) < 0.15)]
+
+# Cinematic text must open out and come into focus before its fade; exercise the actual exported overlays.
+from PIL import Image
+import anim_text
+cinema = os.path.join(td, "cinematic")
+anim_text.render(cinema, ["CUTKIT [[AI]]"], 1.5, fps=10, anim="cinematic", size=(480, 200), y=30, font_size=48)
+def caption_ink(frame):
+    with Image.open(os.path.join(cinema, f"{frame:05d}.png")) as image:
+        return image.getchannel("A")
+early, settled, hold, last = [caption_ink(i) for i in (0, 9, 11, 14)]
+def solid_width(alpha):
+    box = alpha.point(lambda a: 255 if a >= 170 else 0).getbbox()
+    return box[2] - box[0] if box else 0
+checks += [("cinematic: letters open out, resolve, hold and fade",
+            0 < solid_width(early) < solid_width(settled)
+            and settled.histogram()[255] > early.histogram()[255]
+            and settled.tobytes() == hold.tobytes()
+            and 0 < last.getextrema()[1] < settled.getextrema()[1])]
+
 mr = py("build.py", os.path.join(root, "examples", "motion_project.json"))
 mi = info(os.path.join(root, "examples", "out", "motion_9x16.mp4")) if mr.returncode == 0 else {"duration": 0, "width": 0}
 checks += [("motion: brand intro/outro drawn in Python and built (8.2s)", abs(mi["duration"] - 8.2) < 0.15 and mi["width"] == 1080)]

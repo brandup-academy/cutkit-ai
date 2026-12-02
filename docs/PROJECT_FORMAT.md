@@ -55,12 +55,14 @@ A transition overlaps two shots, so the video gets shorter by the transition's l
 | `from`, `to` | required | when it shows, seconds |
 | `font_size` | 72 at 1080 wide | starting size; if any line is too wide for the safe width, every line of that card shrinks to the same size |
 | `y` | 61% of height | top of the first line, pixels |
-| `anim` | `fade` | `fade`, `slide_up`, `slide_down`, or animated text: `typewriter`, `words`, `highlight`, `karaoke` (words light up in turn, outlined), `pop`, `blocks` (each line on its own coloured block that wipes in; line 1 dark, later lines in the accent colour) |
+| `anim` | `fade` | `fade`, `slide_up`, `slide_down`, or animated text: `typewriter`, `words`, `highlight`, `karaoke` (words light up in turn, outlined), `pop`, `blocks` (each line on its own coloured block that wipes in; line 1 dark, later lines in the accent colour), `cinematic` (the phrase comes into focus, its letters spread apart and a soft accent glow stays behind the text) |
 | `reveal` | automatic | seconds the animated reveal takes; it always ends before the card does |
 | `upper` | project value | show the lines in capitals |
 | `stroke` | project value | dark outline width in pixels (karaoke picks one automatically) |
 | `align` | `center` (`left` for blocks) | `left`, `center` or `right` |
 | `font`, `cjk_font`, `font_index`, `accent`, `color` | project values | per-card overrides |
+
+For a cinematic card, set `"anim": "cinematic"`. The `reveal` duration controls how quickly the letters settle. To use the same style for transcribed speech, set `captions.anim` to `cinematic`. Each phrase uses its caption start and end times and appears as a whole.
 
 A card with `"box": [x, y, w, h]` (output pixels) instead of `lines` is a highlight box for screen recordings: a rounded outline that
 lands with a small pulse, with an optional `label` above it and `color` (default: the accent). Hold it at least 1 s.

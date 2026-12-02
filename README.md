@@ -63,7 +63,7 @@ If you already have ffmpeg you can skip `imageio-ffmpeg`, or point to it with th
 | Effects | Colour grades (grade / warm / cool / bw), vignette, grain, sharpen, flash, shake, glitch, mirror |
 | Transitions | 19, including fades, flash to white, slides, wipes, circle open, pixelize and zoom |
 | Caption cards | Any ttf/otf/ttc font, separate fonts for Latin and Chinese text, accent colour, safe margins, fade or slide in |
-| Animated text | Typewriter, word by word, word highlight, karaoke (outlined, each word lights up), pop, and coloured blocks that wipe in line by line; the text always finishes before the shot ends |
+| Animated text | Typewriter, word by word, word highlight, karaoke (outlined, each word lights up), pop, coloured blocks that wipe in line by line, and a cinematic style with soft glow, widening letter spacing and a blur-to-sharp reveal |
 | Auto subtitles | Recognises speech in English, Chinese, Malay and more; each word lights up as it is spoken; exports `.srt` (optional) |
 | Logo | Any corner or centred; can appear only at the end |
 | Brand intro and outro | Animated title with glow and letter-by-letter reveal, drawn in Python (HyperFrames optional) |

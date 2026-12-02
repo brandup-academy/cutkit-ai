@@ -5,6 +5,7 @@ Animations
   words       words pop in one after another
   highlight   the whole line is visible; words turn the accent colour in order
   karaoke     like highlight, with a thick outline; the word being spoken pops slightly and lit words stay lit
+  cinematic   the whole phrase comes into focus as its letter spacing opens, with a soft glow
   pop         the whole card bounces in
   blocks      each line sits in its own solid box with a slanted edge (line 1 dark, the rest in the accent colour);
               the boxes wipe in from the left and the words slide up inside them
@@ -12,11 +13,12 @@ Any animation can take an outline (`stroke`, pixels) instead of the drop shadow.
 The reveal always finishes before the card ends, so text is never cut off mid-way.
 """
 import math, os
+from itertools import groupby
 import common  # noqa: F401  (loads CutKit's own environment first, if it has one)
-from PIL import Image, ImageChops, ImageColor, ImageDraw
+from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter
 from make_card import _load, layout
 
-ANIMS = ["typewriter", "words", "highlight", "karaoke", "pop", "blocks"]
+ANIMS = ["typewriter", "words", "highlight", "karaoke", "pop", "blocks", "cinematic"]
 _fonts = {}
 
 def _font(path, sz, idx):
@@ -29,11 +31,11 @@ def _rgba(c, a=1.0):
     r, g, b = ImageColor.getrgb(c)[:3]
     return (r, g, b, int(255 * max(0.0, min(1.0, a))))
 
-def _put(d, it, a=1.0, scale=1.0, cx=None, cy=None, fill=None, stroke=0, dy=0.0):
+def _put(d, it, a=1.0, scale=1.0, cx=None, cy=None, fill=None, stroke=0, dy=0.0, dx=0.0):
     """Draw one character, optionally scaled around (cx, cy), with a drop shadow or an outline."""
     sz = it["sz"] * scale
     f = _font(it["path"], sz, it["idx"])
-    x, y = it["x"], it["y"] + dy
+    x, y = it["x"] + dx, it["y"] + dy
     if scale != 1.0:
         x = cx + (x - cx) * scale
         y = cy + (y - cy) * scale
@@ -46,7 +48,7 @@ def _put(d, it, a=1.0, scale=1.0, cx=None, cy=None, fill=None, stroke=0, dy=0.0)
 def reveal_time(anim, dur, n_chars, n_words, reveal=None):
     """Seconds the reveal takes; always leaves time to read the finished text."""
     natural = {"typewriter": 0.07 * n_chars, "words": 0.22 * n_words, "highlight": 0.30 * n_words, "karaoke": 0.30 * n_words,
-               "pop": 0.3, "blocks": 0.6}[anim]
+               "pop": 0.3, "blocks": 0.6, "cinematic": 0.85}[anim]
     r = natural if reveal is None else float(reveal)
     return max(0.2, min(r, dur - 0.7 if dur > 1.4 else dur * 0.5))
 
@@ -79,6 +81,61 @@ def _blocks_frame(size, lines_items, t, accent, dark="#100E0C", dark_alpha=0.88,
             im.alpha_composite(Image.composite(tl, Image.new("RGBA", size, (0, 0, 0, 0)), mask))
     return im
 
+def _cinematic_frame(size, rows, progress, accent, stroke, align, margin):
+    """Open the fitted letter spacing, keeping the line's anchor and each glyph's shape."""
+    ink = Image.new("RGBA", size)
+    draw = ImageDraw.Draw(ink)
+    width, height = size
+    anchor = {"left": 0, "center": 0.5, "right": 1}[align]
+    for row in rows:
+        left = row[0]["x"]
+        right = row[-1]["x"] + row[-1]["w"]
+        shift = {"left": margin - left, "center": 0, "right": width - margin - right}[align]
+        gap = row[1]["x"] - left - row[0]["w"] if len(row) > 1 else 0
+        closing = max(0, gap) * (1 - progress) ** 2
+        for i, item in enumerate(row):
+            if item["ch"].isspace():
+                continue
+            dx = shift + (anchor * (len(row) - 1) - i) * closing
+            _put(draw, item, dx=dx, stroke=stroke)
+
+    bounds = ink.getbbox()
+    if not bounds:
+        return ink
+    radius = max(1, rows[0][0]["sz"] * 0.07)
+    pad = math.ceil(4 * radius)
+    x0, y0, x1, y1 = bounds
+    box = (max(0, x0 - pad), max(0, y0 - pad), min(width, x1 + pad), min(height, y1 + pad))
+    text = ink.crop(box)
+    glow = Image.new("RGBA", text.size, accent)
+    glow.putalpha(text.getchannel("A").filter(ImageFilter.GaussianBlur(radius)).point(lambda a: a * 0.42))
+    if progress < 1:
+        # Blur premultiplied colour to keep transparent pixels from producing a dark fringe.
+        text = text.convert("RGBa").filter(ImageFilter.GaussianBlur(radius * (1 - progress) ** 2)).convert("RGBA")
+    glow.alpha_composite(text)
+    ink.paste(glow, box)
+    return ink
+
+
+def _render_cinematic(outdir, items, size, dur, fps, reveal, accent, stroke, align, margin):
+    rows = [list(row) for _, row in groupby(items, key=lambda it: it["line"])]
+    n = max(1, round(dur * fps))
+    seconds = reveal_time("cinematic", dur, 0, 0, reveal)
+    reveal_frame = min(max(0, n - 2), max(1, round(seconds * fps)))
+    fade = min(0.25, dur * 0.2)
+    settled = _cinematic_frame(size, rows, 1.0, accent, stroke, align, margin)
+    for f in range(n):
+        frame = settled
+        if f < reveal_frame:
+            frame = _cinematic_frame(size, rows, f / reveal_frame, accent, stroke, align, margin)
+        remaining = dur - f / fps
+        if 0 <= remaining < fade:
+            frame = frame.copy()
+            frame.putalpha(frame.getchannel("A").point(lambda a: a * remaining / fade))
+        frame.save(os.path.join(outdir, f"{f:05d}.png"), compress_level=1)
+    return n
+
+
 def render(outdir, lines, dur, fps=30, anim="typewriter", size=(1080, 1920), reveal=None, accent="#B0F03E", char_times=None,
            stroke=0, align="center", **layout_kw):
     """Write frames %05d.png for a card lasting `dur` seconds. Returns the number of frames.
@@ -88,6 +145,10 @@ def render(outdir, lines, dur, fps=30, anim="typewriter", size=(1080, 1920), rev
         raise ValueError(f"unknown text animation '{anim}'. Use one of {ANIMS}")
     os.makedirs(outdir, exist_ok=True)
     items = layout(lines, size, accent=accent, **layout_kw)
+    if anim == "cinematic":
+        margin = layout_kw.get("margin")
+        margin = round(size[0] * 90 / 1080) if margin is None else margin
+        return _render_cinematic(outdir, items, size, dur, fps, reveal, accent, stroke, align, margin)
     if anim == "blocks" and align == "left":                  # blocks read best flush left, at the safe margin
         m = layout_kw.get("margin") or round(size[0] * 90 / 1080)
         for li in set(it["line"] for it in items):
