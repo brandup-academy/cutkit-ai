@@ -36,8 +36,10 @@
 
     # Find Python 3.9+. The "python" that Windows ships is often only a shortcut to the Microsoft Store, so every
     # candidate is actually run, and anything it prints or any error it raises just means "not this one".
+    # "python" comes first: it is the one an AI assistant will run later, so the packages must go there. "py -3"
+    # picks the newest Python on the computer, which can be too new for the speech recognition packages.
     $Py = $null
-    foreach ($cand in @(@("py", "-3"), @("python"), @("python3"))) {
+    foreach ($cand in @(@("python"), @("py", "-3"), @("python3"))) {
         if (-not (Get-Command $cand[0] -ErrorAction SilentlyContinue)) { continue }
         $pre = @($cand | Select-Object -Skip 1)
         try {
@@ -113,7 +115,7 @@
             $SubsNote = "Automatic subtitles are installed (Whisper speech recognition, through faster-whisper). The speech model, about 0.5 GB, downloads the first time you ask for subtitles."
         } else {
             $why = (@($pipOut | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) | Select-Object -Last 2) -join " "
-            $SubsNote = "Automatic subtitles could not be installed on this Python. Everything else works; to try again later:  pip install faster-whisper"
+            $SubsNote = "Automatic subtitles could not be installed on this Python (very new Python versions often cannot take them yet). Everything else works; to try again later:  pip install faster-whisper"
             if ($why) { $SubsNote += "`npip said: $why" }
             $global:LASTEXITCODE = 0
         }

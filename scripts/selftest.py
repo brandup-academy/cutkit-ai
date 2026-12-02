@@ -2,6 +2,12 @@
 """End-to-end self test: make demo media, build the demo project, verify the result.  python3 scripts/selftest.py"""
 import os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here)
+CI = os.environ.get("GITHUB_ACTIONS") == "true"   # on GitHub, repeat failures as annotations: those can be read without signing in
+if CI:
+    def _crash(kind, err, tb):
+        print("::error::selftest stopped: %s: ...%s" % (kind.__name__, str(err)[-400:].replace("\n", " ")), flush=True)
+        sys.__excepthook__(kind, err, tb)
+    sys.excepthook = _crash
 from common import info, ffmpeg, run
 import re
 from check import loudness
@@ -166,4 +172,6 @@ else:
     print("SKIP  captions read-back (needs the speech model, downloaded on first use, and the macOS `say` voice)")
 for name, ok in checks:
     print(("PASS  " if ok else "FAIL  ") + name)
+    if CI and not ok:
+        print("::error::FAIL " + name)
 sys.exit(0 if all(ok for _, ok in checks) else 1)

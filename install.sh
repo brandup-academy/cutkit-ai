@@ -119,7 +119,7 @@ done
 subs_note() {
   case "$SUBS" in
     yes)    say "Automatic subtitles are installed (Whisper speech recognition, through faster-whisper). The speech model, about 0.5 GB, downloads the first time you ask for subtitles." ;;
-    failed) say "Automatic subtitles could not be installed on this Python. Everything else works; to try again later:  pip install faster-whisper"
+    failed) say "Automatic subtitles could not be installed on this Python (very new Python versions often cannot take them yet). Everything else works; to try again later:  pip install faster-whisper"
             [ -z "$SUBS_WHY" ] || say "pip said: $SUBS_WHY" ;;
   esac
 }
