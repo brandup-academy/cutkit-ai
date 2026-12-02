@@ -66,6 +66,13 @@ heard far from their time, and speech that runs into the last frame.
 - "Remove 0.04" means remove that moment, not the whole shot. When a note is unclear, ask before cutting.
 - Map each time to its shot before editing; transitions shift later shots earlier.
 
+
+## Handing an approved cut to another agent
+
+After the owner approves the specific video, use `scripts/handover.py save project.json handover.json --approval "owner's words" --brief "next edit" --allow /cards/0/anim`. Pass `--video` when the owner reviewed a numbered export. Repeat `--allow` for each field covered by the brief. Use a fresh record filename for each handoff. Keep this local record with the project and its assets.
+
+The receiving agent runs `handover.py show handover.json`, copies the record's `timeline` to a new project beside the original, and sets a fresh output filename. Run `handover.py check handover.json revision.json` before building. It verifies the approved video's checksum and compares project fields. Then build and review the revision, including any audio or picture that should match. Asset files must remain available at their original paths.
+
 ## Conventions
 - Card and cue times refer to the finished timeline. Each transition shortens the timeline by its duration.
 - Never overwrite the user's source footage. Write outputs to an `out/` folder.
