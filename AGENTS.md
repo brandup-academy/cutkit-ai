@@ -28,7 +28,7 @@ Use this when the user asks for an ad from a short description.
 Never start a paid generation without an explicit yes for that stage. `ad.py` itself never spends credits.
 
 ## Speech captions (`scripts/captions.py`, optional)
-For footage with real speech (talking heads, interviews). Needs `pip install faster-whisper`; the model downloads on first use (~0.5 GB for `small`); tell the user before downloading.
+For footage with real speech (talking heads, interviews). Uses Whisper speech recognition through `faster-whisper`, which the installer adds by default (if it is missing: `pip install faster-whisper`, or say so if that fails). The model downloads on first use (~0.5 GB for `small`); tell the user before downloading.
 `python3 scripts/captions.py MEDIA --out captions.json --srt out.srt --lang zh|en|ms --hint "brand names"`, then add `"captions": {"file": "captions.json", "anim": "highlight"}` to the project.
 Read the printed captions and fix misheard names with `--fix "wrong=right"`. Recognition gives words and timings only: it cannot judge music or sound effects.
 For ads whose voiceover is generated from a script, captions are not needed: the text is already in the plan.

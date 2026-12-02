@@ -136,7 +136,18 @@ br = py("build.py", bx)
 checks += [("screen recording: highlight boxes build, and a 0.6s box is flagged", br.returncode == 0 and os.path.exists(os.path.join(td, "box.mp4"))
             and "hold it at least 1s" in br.stdout)]
 shutil.rmtree(td, ignore_errors=True)
-if importlib.util.find_spec("faster_whisper") and shutil.which("say"):      # optional: captions (macOS voice for the test audio)
+def speech_model_ready():   # the test never downloads the 0.5 GB speech model by itself
+    try:
+        from faster_whisper.utils import download_model
+        download_model("small", local_files_only=True); return True
+    except Exception:
+        return False
+
+have_whisper = bool(importlib.util.find_spec("faster_whisper"))
+if have_whisper:            # installed by default: at least make sure it loads on this computer
+    lw = subprocess.run([sys.executable, "-c", "import faster_whisper"], capture_output=True, text=True)
+    checks += [("subtitles: speech recognition (faster-whisper) loads", lw.returncode == 0)]
+if have_whisper and shutil.which("say") and speech_model_ready():      # optional: captions (macOS voice for the test audio)
     td = tempfile.mkdtemp()
     subprocess.run(["say", "-v", "Samantha", "-o", os.path.join(td, "v.aiff"), "Kopi Pagi is ready in ten seconds. WhatsApp us to order."], check=True)
     r = subprocess.run([sys.executable, os.path.join(here, "captions.py"), os.path.join(td, "v.aiff"), "--out", os.path.join(td, "c.json"),
@@ -149,8 +160,10 @@ if importlib.util.find_spec("faster_whisper") and shutil.which("say"):      # op
     found, _ = speech_check(os.path.join(td, "v.aiff"), ["WhatsApp us to order.", "Free delivery every Sunday."], "en", "Kopi Pagi, WhatsApp")
     checks += [("speech check: a spoken line is heard and a line never said is reported missing", found[0][1] >= 0.75 and found[1][1] < 0.45)]
     shutil.rmtree(td, ignore_errors=True)
+elif not have_whisper:
+    print("SKIP  captions (automatic subtitles are not installed: `pip install faster-whisper`)")
 else:
-    print("SKIP  captions (needs `pip install faster-whisper`; the test voice needs macOS `say`)")
+    print("SKIP  captions read-back (needs the speech model, downloaded on first use, and the macOS `say` voice)")
 for name, ok in checks:
     print(("PASS  " if ok else "FAIL  ") + name)
 sys.exit(0 if all(ok for _, ok in checks) else 1)

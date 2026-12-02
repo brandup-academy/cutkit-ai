@@ -29,16 +29,16 @@ curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/inst
 irm https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.ps1 | iex
 ```
 
-The installer finds which assistant you have and installs CutKit as a skill for it: `~/.claude/skills/cutkit-ai` for Claude Code, `~/.agents/skills/cutkit-ai` for Codex, both if you have both. It installs Pillow, numpy and `imageio-ffmpeg` (which includes ffmpeg), then builds and checks short practice videos. Required checks should say `PASS`; optional speech checks can say `SKIP`. Run the same command again to update; your private preferences are kept.
+The installer finds which assistant you have and installs CutKit as a skill for it: `~/.claude/skills/cutkit-ai` for Claude Code, `~/.agents/skills/cutkit-ai` for Codex, both if you have both. It installs Pillow, numpy and `imageio-ffmpeg` (which includes ffmpeg), adds automatic subtitles (Whisper speech recognition, through `faster-whisper`), then builds and checks short practice videos. Required checks should say `PASS`; the subtitle read-back can say `SKIP`. The speech model, about 0.5 GB, is not downloaded during install: it arrives the first time you ask for subtitles. Run the same command again to update; your private preferences are kept.
 
-Options, set before the command: `CUTKIT_AGENT=claude|codex|both` to choose the assistant yourself, `CUTKIT_SUBTITLES=1` to add automatic subtitles and the voice check, `CUTKIT_DIR=/some/folder` to install somewhere else.
+Options, set before the command: `CUTKIT_AGENT=claude|codex|both` to choose the assistant yourself, `CUTKIT_SUBTITLES=0` to leave out automatic subtitles and the voice check, `CUTKIT_DIR=/some/folder` to install somewhere else.
 
 Then open a new chat and describe the ad you want, for example: *"Make a 15-second ad for my cold brew coffee."* In Codex, type `$cutkit-ai` first to select the skill.
 
 <details><summary>If you are an AI assistant asked to install CutKit</summary>
 
 1. Check for Python 3.9+ (`python3 --version`, or `py -3 --version` on Windows). If it is missing, tell the user and, with their OK, install it: `xcode-select --install` on a Mac, `winget install Python.Python.3.12` on Windows, the system package manager on Linux.
-2. Ask once whether they want automatic subtitles and the voice check. It adds `faster-whisper`, and the first use downloads a speech model of about 0.5 GB. If yes, set `CUTKIT_SUBTITLES=1`.
+2. The installer also adds automatic subtitles and the voice check (`faster-whisper`). Nothing large is downloaded now; tell the user that the first time they ask for subtitles a speech model of about 0.5 GB downloads. Set `CUTKIT_SUBTITLES=0` only if they say they do not want it.
 3. Run the installer for the user's system (the commands above). It detects Claude Code and Codex on its own; set `CUTKIT_AGENT` only if the user asks for a specific one.
 4. Report the result of the self-test: every required line should start with `PASS`. Quote any `FAIL` line in full.
 5. Tell the user to open a new chat so the skill loads (in Codex, select it with `$cutkit-ai`), and give them one example request.
@@ -111,7 +111,7 @@ It is not CapCut: there is no interface, no timeline preview, no sticker templat
 **Auto subtitles**
 
 ```bash
-pip install faster-whisper
+pip install faster-whisper   # already there if you used the installer
 python3 scripts/captions.py talk.mp4 --out captions.json --srt talk.srt --hint "Brand name, WhatsApp"
 ```
 
@@ -160,11 +160,12 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 ## What is tested
 
 Tested on macOS with ffmpeg 7.1 and Python 3.9. On every push, GitHub Actions also runs the self-test (`scripts/selftest.py`) on Windows and Ubuntu with Python 3.11: it builds the 8-second demo, the animated-text example and the one-sentence ad example, then checks size, length and sound, plus the newer tools: time lookup, versions, frame grid, voiceover tightening, blocks and karaoke text, the Python intro, beat finding, idle trimming and highlight boxes.
-Auto subtitles, the speech check and HyperFrames titles are not part of that automated run, and it is the only testing done on Windows and Linux so far.
+On Windows and Ubuntu that run only confirms that speech recognition loads; reading speech back (auto subtitles, the speech check) is tested on macOS, and HyperFrames titles are not part of the automated run. It is the only testing done on Windows and Linux so far.
 
 - The animated text and all scripts are this repository's own code and depend only on Pillow, numpy and ffmpeg. No third-party programs are bundled.
 - HyperFrames titles (optional) call [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0), downloaded at run time through `npx`. It is not included in this repository.
-- Auto subtitles call [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT), installed separately. It and its speech models are not included.
+- Auto subtitles and the speech check are not CutKit's own technology: they use OpenAI's Whisper speech recognition through [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (both MIT). The installer adds it from PyPI by default; it and its speech models are not part of this repository.
+- Cutting, mixing and encoding are done by [FFmpeg](https://ffmpeg.org) (LGPL/GPL), which arrives through [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) (BSD-2-Clause). It is not part of this repository either.
 - Apart from the two preview images above, no footage, music or fonts are bundled. Without a font setting, CutKit looks for a system font; use fonts you have the right to use.
 - `check.py` measures; it does not listen. Play the video yourself before you publish.
 

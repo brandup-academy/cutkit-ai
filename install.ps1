@@ -1,12 +1,14 @@
 # CutKit installer for Windows (PowerShell).
 #   irm https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.ps1 | iex
 # Installs (or updates) CutKit as a skill for Claude Code, Codex, or both, installs its Python
-# packages (ffmpeg comes with them), and runs the self-test.
+# packages (ffmpeg comes with them; automatic subtitles use Whisper speech recognition through
+# faster-whisper, a separate MIT-licensed project), and runs the self-test.
 # With nothing set it installs for every agent it finds on this computer: Claude Code (.claude\skills\cutkit-ai)
 # and Codex (.agents\skills\cutkit-ai). If it finds neither, it installs for Claude Code.
 #   $env:CUTKIT_AGENT = "claude" | "codex" | "both"   choose the agent yourself
 #   $env:CUTKIT_DIR = "D:\tools\cutkit-ai"     install into this one folder instead
-#   $env:CUTKIT_SUBTITLES = "1"                also install automatic subtitles and the voice check (faster-whisper)
+#   $env:CUTKIT_SUBTITLES = "0"                leave out automatic subtitles and the voice check (faster-whisper; its speech
+#                                              model, about 0.5 GB, downloads the first time subtitles are used, not during install)
 #   $env:CUTKIT_ZIP = "1"                      download a zip even if git is installed;  $env:CUTKIT_SKIP_TEST = "1"  skip the self-test
 # Running it again updates CutKit (git or zip install); your rules\my-preferences.md is never touched.
 # Problems stop the installer with a red message; they never close the PowerShell window.
@@ -51,7 +53,6 @@
     $PyExe = $Py[0]; $PyPre = @($Py | Select-Object -Skip 1)
 
     $Pkgs = @("pillow", "numpy", "imageio-ffmpeg")
-    if ($env:CUTKIT_SUBTITLES -eq "1") { $Pkgs += "faster-whisper" }
 
     # Download main as a zip and copy it into $Dest; files CutKit does not ship (your preferences, .venv) are kept.
     function Get-CutKitZip($Dest) {
@@ -96,11 +97,25 @@
     & $PyExe @PyPre -m pip install --user --quiet --disable-pip-version-check @Pkgs
     if ($LASTEXITCODE -ne 0) { throw "pip could not install the packages (see the message above)." }
 
-    if ($env:CUTKIT_SKIP_TEST -eq "1") { Write-Host "Self-test skipped."; return }
+    # Subtitles are an extra: if this Python cannot take them, CutKit still installs and says so.
+    $SubsNote = $null
+    if ($env:CUTKIT_SUBTITLES -ne "0") {
+        Write-Host "Installing automatic subtitles (Whisper speech recognition, through faster-whisper)"
+        & $PyExe @PyPre -m pip install --user --quiet --disable-pip-version-check faster-whisper
+        if ($LASTEXITCODE -eq 0) {
+            $SubsNote = "Automatic subtitles are installed (Whisper speech recognition, through faster-whisper). The speech model, about 0.5 GB, downloads the first time you ask for subtitles."
+        } else {
+            $SubsNote = "Automatic subtitles could not be installed on this Python. Everything else works; to try again later:  pip install faster-whisper"
+            $global:LASTEXITCODE = 0
+        }
+    }
+
+    if ($env:CUTKIT_SKIP_TEST -eq "1") { if ($SubsNote) { Write-Host $SubsNote }; Write-Host "Self-test skipped."; return }
     Write-Host "Running the self-test (about two minutes)..."
     & $PyExe @PyPre (Join-Path $First "scripts\selftest.py")
     if ($LASTEXITCODE -ne 0) { throw "The self-test reported a FAIL line above. CutKit is installed, but check that line before using it." }
     Write-Host ""
     Write-Host ("CutKit is ready for " + ($Names -join " and ") + ".")
+    if ($SubsNote) { Write-Host $SubsNote }
     Write-Host 'Open a new chat (in Codex, type $cutkit-ai first) and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee.'
 }

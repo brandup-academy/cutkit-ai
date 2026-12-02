@@ -89,9 +89,9 @@ curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/inst
 # Windows (PowerShell)
 irm https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.ps1 | iex
 ```
-安装脚本会自己找出你用的是哪个助手，把 CutKit 装成它的 skill：Claude Code 装在 `~/.claude/skills/cutkit-ai`，Codex 装在 `~/.agents/skills/cutkit-ai`，两个都有就都装。它会装好 Pillow、numpy 和自带 ffmpeg 的 `imageio-ffmpeg`，然后制作短片并运行自测。必测项应显示 `PASS`，可选的语音测试可能显示 `SKIP`。再运行一次同一条命令就是更新，你的私有偏好会保留。
+安装脚本会自己找出你用的是哪个助手，把 CutKit 装成它的 skill：Claude Code 装在 `~/.claude/skills/cutkit-ai`，Codex 装在 `~/.agents/skills/cutkit-ai`，两个都有就都装。它会装好 Pillow、numpy 和自带 ffmpeg 的 `imageio-ffmpeg`，加上自动字幕（Whisper 语音识别，通过 `faster-whisper`），然后制作短片并运行自测。必测项应显示 `PASS`，字幕回读测试可能显示 `SKIP`。约 0.5 GB 的语音模型不会在安装时下载，第一次要字幕时才下载。再运行一次同一条命令就是更新，你的私有偏好会保留。
 
-可选设置（写在命令前）：`CUTKIT_AGENT=claude|codex|both` 自己指定助手；`CUTKIT_SUBTITLES=1` 加装自动字幕和配音检查；`CUTKIT_DIR=/某个文件夹` 装到别的位置。
+可选设置（写在命令前）：`CUTKIT_AGENT=claude|codex|both` 自己指定助手；`CUTKIT_SUBTITLES=0` 不装自动字幕和配音检查；`CUTKIT_DIR=/某个文件夹` 装到别的位置。
 
 装好后开一个新对话，直接说你要的广告。在 Codex 里先输入 `$cutkit-ai` 选择这项技能。给 AI 助手看的安装步骤在英文 README 的 Quick start 里。
 
@@ -101,7 +101,7 @@ Codex 用户把下方安装路径改成 `~/.agents/skills/cutkit-ai`。
 ```bash
 git clone https://github.com/brandup-academy/cutkit-ai.git ~/.claude/skills/cutkit-ai
 pip install pillow numpy imageio-ffmpeg
-pip install faster-whisper   # 只有自动字幕和配音检查需要
+pip install faster-whisper   # 自动字幕和配音检查（Whisper 语音识别）
 ```
 已经装了 ffmpeg 就不需要 `imageio-ffmpeg`。也可以用环境变量 `FFMPEG` 指定 ffmpeg 的路径。以后更新：在那个文件夹里运行 `git pull`。
 以前装在 `promo-video-editing` 文件夹的，可以照常使用和更新，或者把文件夹改名为 `cutkit-ai`。
@@ -146,10 +146,11 @@ python3 scripts/build.py examples/fx_project.json
 
 ## 已知范围
 - 在 macOS、ffmpeg 7.1、Python 3.9 上测试过。剪辑脚本是纯 Python；只有安装脚本是 shell / PowerShell。
-- Windows 和 Ubuntu：每次推送代码，GitHub Actions 会用 Python 3.11 自动运行自测 `scripts/selftest.py`，做出 8 秒演示片、动态文字示例和一句话广告示例，并核对尺寸、时长和声音，也会测试查时间、版本、画面网格、缩短配音停顿、色块和卡拉 OK 文字、Python 片头、找节拍、剪录屏空档和高亮框。自动字幕、配音检查和 HyperFrames 片头不在这项自动测试里；Windows 和 Linux 上目前只有这一项测试。
+- Windows 和 Ubuntu：每次推送代码，GitHub Actions 会用 Python 3.11 自动运行自测 `scripts/selftest.py`，做出 8 秒演示片、动态文字示例和一句话广告示例，并核对尺寸、时长和声音，也会测试查时间、版本、画面网格、缩短配音停顿、色块和卡拉 OK 文字、Python 片头、找节拍、剪录屏空档和高亮框。语音识别在 Windows 和 Ubuntu 上只测试能否加载，真正的字幕回读和配音检查在 macOS 上测试；HyperFrames 片头不在这项自动测试里；Windows 和 Linux 上目前只有这一项测试。
 - 动态文字和所有脚本都是本仓库自己的代码，只依赖 Pillow、numpy 和 ffmpeg，没有打包第三方程序。
 - 选用 HyperFrames 片头时会调用 [HyperFrames](https://github.com/heygen-com/hyperframes)（Apache-2.0），通过 `npx` 在运行时下载，仓库里不包含它。
-- 自动字幕调用 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)（MIT），需要另外安装，仓库里不包含它和语音模型。
+- 自动字幕和配音检查不是 CutKit 自己的技术：用的是 OpenAI 的 Whisper 语音识别，通过 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 调用（两者都是 MIT 许可）。安装脚本默认从 PyPI 装上它；它和语音模型都不在本仓库里。
+- 剪辑、混音和编码由 [FFmpeg](https://ffmpeg.org)（LGPL/GPL）完成，通过 [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg)（BSD-2-Clause）安装，同样不在本仓库里。
 - 字体不随仓库提供。不指定时会找系统里的字体；请使用你有权使用的字体。
 - `check.py` 是测量，不是试听。发布前请自己播放一遍。
 

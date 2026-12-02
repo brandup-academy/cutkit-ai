@@ -73,7 +73,7 @@ python3 scripts/ad.py new "你的一句话" --recipe restaurant_promo_15s --dir 
 
 ## 第 10 步：给口播视频加自动字幕
 ```bash
-pip install faster-whisper
+pip install faster-whisper   # 用安装脚本装的话已经有了
 python3 scripts/captions.py 口播.mp4 --out captions.json --srt 口播.srt --lang zh --hint "BrandUp, WhatsApp"
 ```
 它会列出每条字幕和时间。检查一遍，有错字就加 `--fix "错=对"` 重新运行。

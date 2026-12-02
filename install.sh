@@ -2,12 +2,14 @@
 # CutKit installer for macOS and Linux.
 #   curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | sh
 # Installs (or updates) CutKit as a skill for Claude Code, Codex, or both, installs its Python packages
-# (ffmpeg comes with them), and runs the self-test. Nothing outside the skill folder and your Python packages is changed.
+# (ffmpeg comes with them; automatic subtitles use Whisper speech recognition through faster-whisper, a separate
+# MIT-licensed project), and runs the self-test. Nothing outside the skill folder and your Python packages is changed.
 # With nothing set it installs for every agent it finds on this computer: Claude Code (~/.claude/skills/cutkit-ai)
 # and Codex (~/.agents/skills/cutkit-ai). If it finds neither, it installs for Claude Code.
 #   CUTKIT_AGENT=claude|codex|both   choose the agent yourself
 #   CUTKIT_DIR=/some/folder      install into this one folder instead
-#   CUTKIT_SUBTITLES=1           also install automatic subtitles and the voice check (faster-whisper, ~0.5 GB model on first use)
+#   CUTKIT_SUBTITLES=0           leave out automatic subtitles and the voice check (faster-whisper; its speech model,
+#                                about 0.5 GB, downloads the first time subtitles are used, not during install)
 #   CUTKIT_ZIP=1                 download a zip even if git is installed;  CUTKIT_SKIP_TEST=1  skip the self-test
 # Running it again updates CutKit (git or zip install); your rules/my-preferences.md is never touched.
 set -e
@@ -54,7 +56,7 @@ fetch_zip() {   # download main as a zip and copy it into $DEST; files CutKit do
 is_cutkit() { [ -f "$1/SKILL.md" ] && grep -q "^name: cutkit-ai" "$1/SKILL.md"; }
 
 PKGS="pillow numpy imageio-ffmpeg"
-[ "${CUTKIT_SUBTITLES:-0}" = "1" ] && PKGS="$PKGS faster-whisper"
+SUBS="skipped"   # yes | failed | skipped
 
 install_one() {   # download or update CutKit in $DEST, then make sure its Python packages are there
   mkdir -p "$(dirname "$DEST")"
@@ -75,14 +77,24 @@ install_one() {   # download or update CutKit in $DEST, then make sure its Pytho
     fetch_zip
   fi
   say "Installing Python packages: $PKGS"
-  LOG="$DEST/.pip-install.log"
-  if ! "$PY" -m pip install --user --quiet --disable-pip-version-check $PKGS >"$LOG" 2>&1; then
+  LOG="$DEST/.pip-install.log"; PIP_PY="$PY"; PIP_FLAGS="--user --disable-pip-version-check"
+  if ! "$PY" -m pip install $PIP_FLAGS --quiet $PKGS >"$LOG" 2>&1; then
     if grep -q -e "externally-managed" -e "No module named pip" "$LOG"; then
       say "This Python does not allow user installs here, so CutKit gets its own environment in $DEST/.venv"
       "$PY" -m venv "$DEST/.venv"
-      "$DEST/.venv/bin/python" -m pip install --quiet $PKGS
+      PIP_PY="$DEST/.venv/bin/python"; PIP_FLAGS="--disable-pip-version-check"
+      "$PIP_PY" -m pip install $PIP_FLAGS --quiet $PKGS
     else
       cat "$LOG"; exit 1
+    fi
+  fi
+  # Subtitles are an extra: if this Python cannot take them, CutKit still installs and says so.
+  if [ "${CUTKIT_SUBTITLES:-1}" != "0" ]; then
+    say "Installing automatic subtitles (Whisper speech recognition, through faster-whisper)"
+    if "$PIP_PY" -m pip install $PIP_FLAGS --quiet faster-whisper >"$LOG" 2>&1; then
+      [ "$SUBS" = "failed" ] || SUBS="yes"
+    else
+      SUBS="failed"
     fi
   fi
   rm -f "$LOG"
@@ -101,7 +113,13 @@ for agent in $AGENTS; do
   say "CutKit is installed for $name in $DEST"
 done
 
-if [ "${CUTKIT_SKIP_TEST:-0}" = "1" ]; then say "Self-test skipped."; exit 0; fi
+subs_note() {
+  case "$SUBS" in
+    yes)    say "Automatic subtitles are installed (Whisper speech recognition, through faster-whisper). The speech model, about 0.5 GB, downloads the first time you ask for subtitles." ;;
+    failed) say "Automatic subtitles could not be installed on this Python. Everything else works; to try again later:  pip install faster-whisper" ;;
+  esac
+}
+if [ "${CUTKIT_SKIP_TEST:-0}" = "1" ]; then subs_note; say "Self-test skipped."; exit 0; fi
 say "Running the self-test (about two minutes)..."
 if ! "$PY" "$FIRST/scripts/selftest.py"; then
   say "The self-test reported a FAIL line above. CutKit is installed, but check that line before using it."
@@ -109,4 +127,5 @@ if ! "$PY" "$FIRST/scripts/selftest.py"; then
 fi
 say ""
 say "CutKit is ready for $NAMES."
+subs_note
 say "Open a new chat (in Codex, type \$cutkit-ai first) and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee."
