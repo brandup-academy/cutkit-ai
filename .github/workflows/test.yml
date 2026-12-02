@@ -32,12 +32,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      # No CUTKIT_AGENT: the installer must find both assistants on its own and install for each.
       - name: Install (Mac/Linux script)
         if: runner.os != 'Windows'
-        env:
-          CUTKIT_AGENT: codex
         run: |
+          mkdir -p "$HOME/.claude" "$HOME/.codex"
           sh install.sh
+          test -f "$HOME/.claude/skills/cutkit-ai/SKILL.md"
           test -f "$HOME/.agents/skills/cutkit-ai/SKILL.md"
       - uses: actions/setup-python@v7
         if: runner.os == 'Windows'
@@ -46,10 +47,10 @@ jobs:
       - name: Install (Windows script)
         if: runner.os == 'Windows'
         shell: powershell
-        env:
-          CUTKIT_AGENT: codex
         run: |
+          New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.claude", "$env:USERPROFILE\.codex" | Out-Null
           .\install.ps1
+          if (-not (Test-Path "$env:USERPROFILE\.claude\skills\cutkit-ai\SKILL.md")) { throw "Claude Code skill is missing" }
           if (-not (Test-Path "$env:USERPROFILE\.agents\skills\cutkit-ai\SKILL.md")) { throw "Codex skill is missing" }
       - name: Zip install, then update it (Mac/Linux script)
         if: runner.os != 'Windows'

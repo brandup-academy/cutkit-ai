@@ -1,9 +1,11 @@
 # CutKit installer for Windows (PowerShell).
 #   irm https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.ps1 | iex
-# Installs (or updates) CutKit for the selected agent, installs its Python
+# Installs (or updates) CutKit as a skill for Claude Code, Codex, or both, installs its Python
 # packages (ffmpeg comes with them), and runs the self-test.
-#   $env:CUTKIT_AGENT = "codex"                install in .agents\skills\cutkit-ai (default agent: claude)
-#   $env:CUTKIT_DIR = "D:\tools\cutkit-ai"     override the selected agent's install folder
+# With nothing set it installs for every agent it finds on this computer: Claude Code (.claude\skills\cutkit-ai)
+# and Codex (.agents\skills\cutkit-ai). If it finds neither, it installs for Claude Code.
+#   $env:CUTKIT_AGENT = "claude" | "codex" | "both"   choose the agent yourself
+#   $env:CUTKIT_DIR = "D:\tools\cutkit-ai"     install into this one folder instead
 #   $env:CUTKIT_SUBTITLES = "1"                also install automatic subtitles and the voice check (faster-whisper)
 #   $env:CUTKIT_ZIP = "1"                      download a zip even if git is installed;  $env:CUTKIT_SKIP_TEST = "1"  skip the self-test
 # Running it again updates CutKit (git or zip install); your rules\my-preferences.md is never touched.
@@ -11,15 +13,24 @@
 & {
     $ErrorActionPreference = "Stop"
     $Repo = "https://github.com/brandup-academy/cutkit-ai"
-    $AgentName = "Claude Code"
-    $SkillDir = ".claude\skills\cutkit-ai"
-    if ($env:CUTKIT_AGENT -ceq "codex") {
-        $AgentName = "Codex"
-        $SkillDir = ".agents\skills\cutkit-ai"
-    } elseif ($env:CUTKIT_AGENT -and $env:CUTKIT_AGENT -cne "claude") {
-        throw "CUTKIT_AGENT must be claude or codex."
+    $Targets = @{
+        claude = @{ Name = "Claude Code"; Dir = (Join-Path $env:USERPROFILE ".claude\skills\cutkit-ai") }
+        codex  = @{ Name = "Codex";       Dir = (Join-Path $env:USERPROFILE ".agents\skills\cutkit-ai") }
     }
-    $Dest = if ($env:CUTKIT_DIR) { $env:CUTKIT_DIR } else { Join-Path $env:USERPROFILE $SkillDir }
+    $hasClaude = (Test-Path (Join-Path $env:USERPROFILE ".claude")) -or [bool](Get-Command claude -ErrorAction SilentlyContinue)
+    $hasCodex  = (Test-Path (Join-Path $env:USERPROFILE ".codex"))  -or [bool](Get-Command codex  -ErrorAction SilentlyContinue)
+    $Agents = @()
+    if ($env:CUTKIT_DIR) {
+        $Targets["custom"] = @{ Name = "your AI assistant"; Dir = $env:CUTKIT_DIR }
+        $Agents = @("custom")
+    } elseif (-not $env:CUTKIT_AGENT -or $env:CUTKIT_AGENT -ceq "auto") {
+        if ($hasClaude) { $Agents += "claude" }
+        if ($hasCodex)  { $Agents += "codex" }
+        if ($Agents.Count -eq 0) { $Agents = @("claude") }
+    } elseif ($env:CUTKIT_AGENT -ceq "claude") { $Agents = @("claude")
+    } elseif ($env:CUTKIT_AGENT -ceq "codex")  { $Agents = @("codex")
+    } elseif ($env:CUTKIT_AGENT -ceq "both")   { $Agents = @("claude", "codex")
+    } else { throw "CUTKIT_AGENT must be claude, codex or both." }
 
     # Find Python 3.9+. The "python" that Windows ships is often only a shortcut to the Microsoft Store, so every
     # candidate is actually run, and anything it prints or any error it raises just means "not this one".
@@ -39,8 +50,11 @@
     }
     $PyExe = $Py[0]; $PyPre = @($Py | Select-Object -Skip 1)
 
+    $Pkgs = @("pillow", "numpy", "imageio-ffmpeg")
+    if ($env:CUTKIT_SUBTITLES -eq "1") { $Pkgs += "faster-whisper" }
+
     # Download main as a zip and copy it into $Dest; files CutKit does not ship (your preferences, .venv) are kept.
-    function Get-CutKitZip {
+    function Get-CutKitZip($Dest) {
         $tmp = Join-Path $env:TEMP ("cutkit_" + [guid]::NewGuid())
         New-Item -ItemType Directory -Path $tmp | Out-Null
         Invoke-WebRequest "$Repo/archive/refs/heads/main.zip" -OutFile (Join-Path $tmp "cutkit.zip") -UseBasicParsing
@@ -49,39 +63,44 @@
         Copy-Item -Path (Join-Path $tmp "cutkit-ai-main\*") -Destination $Dest -Recurse -Force
         Remove-Item -Recurse -Force $tmp
     }
-    $skill = Join-Path $Dest "SKILL.md"
-    $isCutKit = (Test-Path $skill) -and (Select-String -Path $skill -Pattern "^name: cutkit-ai" -Quiet)
 
-    New-Item -ItemType Directory -Force -Path (Split-Path $Dest) | Out-Null
-    if ($isCutKit -and (Test-Path (Join-Path $Dest ".git"))) {
-        Write-Host "Updating CutKit in $Dest"
-        git -C $Dest pull --ff-only
-        if ($LASTEXITCODE -ne 0) { throw "git could not update $Dest (see the message above)." }
-    } elseif ($isCutKit) {
-        Write-Host "Updating CutKit in $Dest (zip download)"
-        Get-CutKitZip
-    } elseif (Test-Path $Dest) {
-        throw "$Dest already exists and is not a CutKit download. Move it away, or set CUTKIT_DIR to install somewhere else."
-    } elseif ((Get-Command git -ErrorAction SilentlyContinue) -and $env:CUTKIT_ZIP -ne "1") {
-        Write-Host "Downloading CutKit to $Dest"
-        git clone --depth 1 --quiet "$Repo.git" $Dest
-        if ($LASTEXITCODE -ne 0) { throw "git could not download CutKit (see the message above)." }
-    } else {
-        Write-Host "Downloading CutKit (zip) to $Dest"
-        Get-CutKitZip
+    $First = $null; $Names = @()
+    foreach ($agent in $Agents) {
+        $Dest = $Targets[$agent].Dir; $Name = $Targets[$agent].Name
+        $skill = Join-Path $Dest "SKILL.md"
+        $isCutKit = (Test-Path $skill) -and (Select-String -Path $skill -Pattern "^name: cutkit-ai" -Quiet)
+        New-Item -ItemType Directory -Force -Path (Split-Path $Dest) | Out-Null
+        if ($isCutKit -and (Test-Path (Join-Path $Dest ".git"))) {
+            Write-Host "Updating CutKit in $Dest"
+            git -C $Dest pull --ff-only
+            if ($LASTEXITCODE -ne 0) { throw "git could not update $Dest (see the message above)." }
+        } elseif ($isCutKit) {
+            Write-Host "Updating CutKit in $Dest (zip download)"
+            Get-CutKitZip $Dest
+        } elseif (Test-Path $Dest) {
+            throw "$Dest already exists and is not a CutKit download. Move it away, or set CUTKIT_DIR to install somewhere else."
+        } elseif ((Get-Command git -ErrorAction SilentlyContinue) -and $env:CUTKIT_ZIP -ne "1") {
+            Write-Host "Downloading CutKit to $Dest"
+            git clone --depth 1 --quiet "$Repo.git" $Dest
+            if ($LASTEXITCODE -ne 0) { throw "git could not download CutKit (see the message above)." }
+        } else {
+            Write-Host "Downloading CutKit (zip) to $Dest"
+            Get-CutKitZip $Dest
+        }
+        if (-not $First) { $First = $Dest }
+        $Names += $Name
+        Write-Host "CutKit is installed for $Name in $Dest"
     }
 
-    $Pkgs = @("pillow", "numpy", "imageio-ffmpeg")
-    if ($env:CUTKIT_SUBTITLES -eq "1") { $Pkgs += "faster-whisper" }
     Write-Host ("Installing Python packages: " + ($Pkgs -join " "))
     & $PyExe @PyPre -m pip install --user --quiet --disable-pip-version-check @Pkgs
     if ($LASTEXITCODE -ne 0) { throw "pip could not install the packages (see the message above)." }
 
-    if ($env:CUTKIT_SKIP_TEST -eq "1") { Write-Host "CutKit is installed in $Dest (self-test skipped)."; return }
+    if ($env:CUTKIT_SKIP_TEST -eq "1") { Write-Host "Self-test skipped."; return }
     Write-Host "Running the self-test (about two minutes)..."
-    & $PyExe @PyPre (Join-Path $Dest "scripts\selftest.py")
-    if ($LASTEXITCODE -ne 0) { throw "The self-test reported a FAIL line above. CutKit is installed in $Dest, but check that line before using it." }
+    & $PyExe @PyPre (Join-Path $First "scripts\selftest.py")
+    if ($LASTEXITCODE -ne 0) { throw "The self-test reported a FAIL line above. CutKit is installed, but check that line before using it." }
     Write-Host ""
-    Write-Host "CutKit is installed in $Dest."
-    Write-Host "Open $AgentName and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee."
+    Write-Host ("CutKit is ready for " + ($Names -join " and ") + ".")
+    Write-Host 'Open a new chat (in Codex, type $cutkit-ai first) and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee.'
 }

@@ -1,22 +1,32 @@
 #!/bin/sh
 # CutKit installer for macOS and Linux.
 #   curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | sh
-# Installs (or updates) CutKit for the selected agent, installs its Python packages
-# (ffmpeg comes with them), and runs the self-test. Nothing outside that folder and your Python packages is changed.
-#   CUTKIT_AGENT=codex          install in ~/.agents/skills/cutkit-ai (default agent: claude)
-#   CUTKIT_DIR=/some/folder     override the selected agent's install folder
+# Installs (or updates) CutKit as a skill for Claude Code, Codex, or both, installs its Python packages
+# (ffmpeg comes with them), and runs the self-test. Nothing outside the skill folder and your Python packages is changed.
+# With nothing set it installs for every agent it finds on this computer: Claude Code (~/.claude/skills/cutkit-ai)
+# and Codex (~/.agents/skills/cutkit-ai). If it finds neither, it installs for Claude Code.
+#   CUTKIT_AGENT=claude|codex|both   choose the agent yourself
+#   CUTKIT_DIR=/some/folder      install into this one folder instead
 #   CUTKIT_SUBTITLES=1           also install automatic subtitles and the voice check (faster-whisper, ~0.5 GB model on first use)
 #   CUTKIT_ZIP=1                 download a zip even if git is installed;  CUTKIT_SKIP_TEST=1  skip the self-test
 # Running it again updates CutKit (git or zip install); your rules/my-preferences.md is never touched.
 set -e
 REPO="https://github.com/brandup-academy/cutkit-ai"
 say() { printf '%s\n' "$*"; }
-case "${CUTKIT_AGENT:-claude}" in
-  claude) agent_name="Claude Code"; skill_dir=".claude/skills" ;;
-  codex)  agent_name="Codex"; skill_dir=".agents/skills" ;;
-  *) say "CUTKIT_AGENT must be claude or codex."; exit 1 ;;
+has_claude() { [ -d "$HOME/.claude" ] || command -v claude >/dev/null 2>&1; }
+has_codex()  { [ -d "$HOME/.codex" ]  || command -v codex  >/dev/null 2>&1; }
+CLAUDE_DIR="$HOME/.claude/skills/cutkit-ai"; CODEX_DIR="$HOME/.agents/skills/cutkit-ai"
+case "${CUTKIT_AGENT:-auto}" in
+  claude) AGENTS="claude" ;;
+  codex)  AGENTS="codex" ;;
+  both)   AGENTS="claude codex" ;;
+  auto)   AGENTS=""
+          if has_claude; then AGENTS="claude"; fi
+          if has_codex; then AGENTS="${AGENTS:+$AGENTS }codex"; fi
+          [ -n "$AGENTS" ] || AGENTS="claude" ;;
+  *) say "CUTKIT_AGENT must be claude, codex or both."; exit 1 ;;
 esac
-DEST="${CUTKIT_DIR:-$HOME/$skill_dir/cutkit-ai}"
+[ -z "${CUTKIT_DIR:-}" ] || AGENTS="custom"
 
 PY=""
 for c in python3 python; do
@@ -43,45 +53,60 @@ fetch_zip() {   # download main as a zip and copy it into $DEST; files CutKit do
 }
 is_cutkit() { [ -f "$1/SKILL.md" ] && grep -q "^name: cutkit-ai" "$1/SKILL.md"; }
 
-mkdir -p "$(dirname "$DEST")"
-if is_cutkit "$DEST" && [ -e "$DEST/.git" ]; then
-  say "Updating CutKit in $DEST"
-  git -C "$DEST" pull --ff-only
-elif is_cutkit "$DEST"; then
-  say "Updating CutKit in $DEST (zip download)"
-  fetch_zip
-elif [ -e "$DEST" ]; then
-  say "$DEST already exists and is not a CutKit download. Move it away, or set CUTKIT_DIR to install somewhere else."
-  exit 1
-elif command -v git >/dev/null 2>&1 && [ "${CUTKIT_ZIP:-0}" != "1" ]; then
-  say "Downloading CutKit to $DEST"
-  git clone --depth 1 --quiet "$REPO.git" "$DEST"
-else
-  say "Downloading CutKit (zip) to $DEST"
-  fetch_zip
-fi
-
 PKGS="pillow numpy imageio-ffmpeg"
 [ "${CUTKIT_SUBTITLES:-0}" = "1" ] && PKGS="$PKGS faster-whisper"
-say "Installing Python packages: $PKGS"
-LOG="$DEST/.pip-install.log"
-if ! "$PY" -m pip install --user --quiet --disable-pip-version-check $PKGS >"$LOG" 2>&1; then
-  if grep -q -e "externally-managed" -e "No module named pip" "$LOG"; then
-    say "This Python does not allow user installs here, so CutKit gets its own environment in $DEST/.venv"
-    "$PY" -m venv "$DEST/.venv"
-    "$DEST/.venv/bin/python" -m pip install --quiet $PKGS
-  else
-    cat "$LOG"; exit 1
-  fi
-fi
-rm -f "$LOG"
 
-if [ "${CUTKIT_SKIP_TEST:-0}" = "1" ]; then say "CutKit is installed in $DEST (self-test skipped)."; exit 0; fi
+install_one() {   # download or update CutKit in $DEST, then make sure its Python packages are there
+  mkdir -p "$(dirname "$DEST")"
+  if is_cutkit "$DEST" && [ -e "$DEST/.git" ]; then
+    say "Updating CutKit in $DEST"
+    git -C "$DEST" pull --ff-only
+  elif is_cutkit "$DEST"; then
+    say "Updating CutKit in $DEST (zip download)"
+    fetch_zip
+  elif [ -e "$DEST" ]; then
+    say "$DEST already exists and is not a CutKit download. Move it away, or set CUTKIT_DIR to install somewhere else."
+    exit 1
+  elif command -v git >/dev/null 2>&1 && [ "${CUTKIT_ZIP:-0}" != "1" ]; then
+    say "Downloading CutKit to $DEST"
+    git clone --depth 1 --quiet "$REPO.git" "$DEST"
+  else
+    say "Downloading CutKit (zip) to $DEST"
+    fetch_zip
+  fi
+  say "Installing Python packages: $PKGS"
+  LOG="$DEST/.pip-install.log"
+  if ! "$PY" -m pip install --user --quiet --disable-pip-version-check $PKGS >"$LOG" 2>&1; then
+    if grep -q -e "externally-managed" -e "No module named pip" "$LOG"; then
+      say "This Python does not allow user installs here, so CutKit gets its own environment in $DEST/.venv"
+      "$PY" -m venv "$DEST/.venv"
+      "$DEST/.venv/bin/python" -m pip install --quiet $PKGS
+    else
+      cat "$LOG"; exit 1
+    fi
+  fi
+  rm -f "$LOG"
+}
+
+FIRST=""; NAMES=""
+for agent in $AGENTS; do
+  case "$agent" in
+    claude) DEST="$CLAUDE_DIR"; name="Claude Code" ;;
+    codex)  DEST="$CODEX_DIR";  name="Codex" ;;
+    custom) DEST="$CUTKIT_DIR"; name="your AI assistant" ;;
+  esac
+  install_one
+  [ -n "$FIRST" ] || FIRST="$DEST"
+  NAMES="${NAMES:+$NAMES and }$name"
+  say "CutKit is installed for $name in $DEST"
+done
+
+if [ "${CUTKIT_SKIP_TEST:-0}" = "1" ]; then say "Self-test skipped."; exit 0; fi
 say "Running the self-test (about two minutes)..."
-if ! "$PY" "$DEST/scripts/selftest.py"; then
-  say "The self-test reported a FAIL line above. CutKit is installed in $DEST, but check that line before using it."
+if ! "$PY" "$FIRST/scripts/selftest.py"; then
+  say "The self-test reported a FAIL line above. CutKit is installed, but check that line before using it."
   exit 1
 fi
 say ""
-say "CutKit is installed in $DEST."
-say "Open $agent_name and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee."
+say "CutKit is ready for $NAMES."
+say "Open a new chat (in Codex, type \$cutkit-ai first) and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee."

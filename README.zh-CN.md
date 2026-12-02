@@ -76,27 +76,24 @@ python3 scripts/ad.py build ads/kopi                   # 出片；还没生成�
 选哪个镜头、放在哪一秒，要你或 AI 助手来决定；它负责把决定准确地执行出来，并且可以重复执行。
 
 ## 安装
-准备 Python 3.9+ 和 Codex 或 [Claude Code](https://claude.com/claude-code)。在 Codex 里可以直接说：
+准备好 [Claude Code](https://claude.com/claude-code) 或 Codex，把这句话贴进去（两边通用）：
 
-> 从 https://github.com/brandup-academy/cutkit-ai 运行安装脚本，设置 CUTKIT_AGENT=codex。跑完自测后告诉我结果。
+> Install CutKit from https://github.com/brandup-academy/cutkit-ai and run its self-test.
 
-在 Claude Code 里可以说：
-
-> 从 https://github.com/brandup-academy/cutkit-ai 运行安装脚本安装 CutKit，自测全部通过后告诉我。
-
-也可以自己运行安装命令：
+也可以自己运行安装命令（需要 Python 3.9+）：
 ```bash
-# Mac / Linux，安装到 Codex
-curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | CUTKIT_AGENT=codex sh
+# Mac / Linux
+curl -fsSL https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.sh | sh
 ```
 ```powershell
-# Windows (PowerShell)，安装到 Codex
-$env:CUTKIT_AGENT = "codex"
+# Windows (PowerShell)
 irm https://raw.githubusercontent.com/brandup-academy/cutkit-ai/main/install.ps1 | iex
 ```
-Codex 的安装目录是 `~/.agents/skills/cutkit-ai`。使用 Claude Code 时，将 `CUTKIT_AGENT` 设为 `claude` 或不设置，安装目录就是 `~/.claude/skills/cutkit-ai`。手动指定的 `CUTKIT_DIR` 优先。使用同一条命令即可更新对应的安装，并保留该目录中的私有偏好。
+安装脚本会自己找出你用的是哪个助手，把 CutKit 装成它的 skill：Claude Code 装在 `~/.claude/skills/cutkit-ai`，Codex 装在 `~/.agents/skills/cutkit-ai`，两个都有就都装。它会装好 Pillow、numpy 和自带 ffmpeg 的 `imageio-ffmpeg`，然后制作短片并运行自测。必测项应显示 `PASS`，可选的语音测试可能显示 `SKIP`。再运行一次同一条命令就是更新，你的私有偏好会保留。
 
-安装脚本会装好 Pillow、numpy 和自带 ffmpeg 的 `imageio-ffmpeg`，然后制作短片并运行自测。必测项应显示 `PASS`，可选的语音测试可能显示 `SKIP`。要启用语音功能，在安装脚本的环境中同时设置 `CUTKIT_SUBTITLES=1`。安装完成后，在新的 Codex 对话中输入 `$cutkit-ai` 即可选择这项技能。
+可选设置（写在命令前）：`CUTKIT_AGENT=claude|codex|both` 自己指定助手；`CUTKIT_SUBTITLES=1` 加装自动字幕和配音检查；`CUTKIT_DIR=/某个文件夹` 装到别的位置。
+
+装好后开一个新对话，直接说你要的广告。在 Codex 里先输入 `$cutkit-ai` 选择这项技能。给 AI 助手看的安装步骤在英文 README 的 Quick start 里。
 
 **手动安装**
 
