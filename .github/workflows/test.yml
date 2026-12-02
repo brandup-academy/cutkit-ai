@@ -37,9 +37,12 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           mkdir -p "$HOME/.claude" "$HOME/.codex"
-          sh install.sh
+          sh install.sh > "$RUNNER_TEMP/install.log" 2>&1 || { cat "$RUNNER_TEMP/install.log"; exit 1; }
+          cat "$RUNNER_TEMP/install.log"
           test -f "$HOME/.claude/skills/cutkit-ai/SKILL.md"
           test -f "$HOME/.agents/skills/cutkit-ai/SKILL.md"
+          # Subtitles are installed by default, and a failed subtitle install is not an installer error, so check it here.
+          grep -q "PASS  subtitles: speech recognition" "$RUNNER_TEMP/install.log"
       - uses: actions/setup-python@v7
         if: runner.os == 'Windows'
         with:
@@ -54,6 +57,8 @@ jobs:
             .\install.ps1 6>&1 | Tee-Object -FilePath $log
             if (-not (Test-Path "$env:USERPROFILE\.claude\skills\cutkit-ai\SKILL.md")) { throw "Claude Code skill is missing" }
             if (-not (Test-Path "$env:USERPROFILE\.agents\skills\cutkit-ai\SKILL.md")) { throw "Codex skill is missing" }
+            # Subtitles are installed by default, and a failed subtitle install is not an installer error, so check it here.
+            if (-not (Select-String -Path $log -Pattern "PASS  subtitles: speech recognition" -Quiet)) { throw "Automatic subtitles were not installed, or do not load" }
           } catch {
             # Job logs need a GitHub sign-in but annotations do not, so the reason is repeated as annotations.
             if (Test-Path $log) {
