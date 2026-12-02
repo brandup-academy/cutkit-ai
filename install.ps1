@@ -51,6 +51,7 @@
                "(tick 'Add python.exe to PATH') or run:  winget install Python.Python.3.12  -- then open a new PowerShell window and run this installer again.")
     }
     $PyExe = $Py[0]; $PyPre = @($Py | Select-Object -Skip 1)
+    Write-Host ("Using " + (& $PyExe @PyPre --version))
 
     $Pkgs = @("pillow", "numpy", "imageio-ffmpeg")
 
@@ -101,11 +102,19 @@
     $SubsNote = $null
     if ($env:CUTKIT_SUBTITLES -ne "0") {
         Write-Host "Installing automatic subtitles (Whisper speech recognition, through faster-whisper)"
-        & $PyExe @PyPre -m pip install --user --quiet --disable-pip-version-check faster-whisper
-        if ($LASTEXITCODE -eq 0) {
+        # pip explains a failure on stderr; keep its last lines so the reason can be shown.
+        $pipOut = @(); $pipCode = 1
+        try {
+            $ErrorActionPreference = "Continue"
+            $pipOut = & $PyExe @PyPre -m pip install --user --quiet --disable-pip-version-check faster-whisper 2>&1
+            $pipCode = $LASTEXITCODE
+        } catch { $pipOut = @("$_") } finally { $ErrorActionPreference = "Stop" }
+        if ($pipCode -eq 0) {
             $SubsNote = "Automatic subtitles are installed (Whisper speech recognition, through faster-whisper). The speech model, about 0.5 GB, downloads the first time you ask for subtitles."
         } else {
+            $why = (@($pipOut | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) | Select-Object -Last 2) -join " "
             $SubsNote = "Automatic subtitles could not be installed on this Python. Everything else works; to try again later:  pip install faster-whisper"
+            if ($why) { $SubsNote += "`npip said: $why" }
             $global:LASTEXITCODE = 0
         }
     }

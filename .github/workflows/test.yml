@@ -37,12 +37,14 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           mkdir -p "$HOME/.claude" "$HOME/.codex"
-          sh install.sh > "$RUNNER_TEMP/install.log" 2>&1 || { cat "$RUNNER_TEMP/install.log"; exit 1; }
+          # Job logs need a GitHub sign-in but annotations do not, so the reason for a failure is repeated as annotations.
+          fail() { grep -E "Using Python|pip said|^FAIL|could not|rror" "$RUNNER_TEMP/install.log" | tail -8 | sed 's/^/::error::/'; exit 1; }
+          sh install.sh > "$RUNNER_TEMP/install.log" 2>&1 || { cat "$RUNNER_TEMP/install.log"; fail; }
           cat "$RUNNER_TEMP/install.log"
-          test -f "$HOME/.claude/skills/cutkit-ai/SKILL.md"
-          test -f "$HOME/.agents/skills/cutkit-ai/SKILL.md"
+          test -f "$HOME/.claude/skills/cutkit-ai/SKILL.md" || fail
+          test -f "$HOME/.agents/skills/cutkit-ai/SKILL.md" || fail
           # Subtitles are installed by default, and a failed subtitle install is not an installer error, so check it here.
-          grep -q "PASS  subtitles: speech recognition" "$RUNNER_TEMP/install.log"
+          grep -q "PASS  subtitles: speech recognition" "$RUNNER_TEMP/install.log" || fail
       - uses: actions/setup-python@v7
         if: runner.os == 'Windows'
         with:
@@ -62,8 +64,7 @@ jobs:
           } catch {
             # Job logs need a GitHub sign-in but annotations do not, so the reason is repeated as annotations.
             if (Test-Path $log) {
-              Select-String -Path $log -Pattern "^FAIL|Error|Traceback|fatal" | Select-Object -Last 8 | ForEach-Object { Write-Host ("::error::" + $_.Line) }
-              Get-Content $log -Tail 4 | ForEach-Object { Write-Host ("::notice::" + $_) }
+              Select-String -Path $log -Pattern "^FAIL|Error|Traceback|fatal|Using Python|pip said" | Select-Object -Last 8 | ForEach-Object { Write-Host ("::error::" + $_.Line) }
             }
             Write-Host ("::error::Windows install stopped: " + $_.Exception.Message)
             exit 1

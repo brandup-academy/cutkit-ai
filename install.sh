@@ -45,6 +45,8 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 
+say "Using $("$PY" --version 2>&1)"
+
 fetch_zip() {   # download main as a zip and copy it into $DEST; files CutKit does not ship (your preferences, .venv) are kept
   tmp=$(mktemp -d)
   curl -fsSL "$REPO/archive/refs/heads/main.zip" -o "$tmp/cutkit.zip"
@@ -57,6 +59,7 @@ is_cutkit() { [ -f "$1/SKILL.md" ] && grep -q "^name: cutkit-ai" "$1/SKILL.md"; 
 
 PKGS="pillow numpy imageio-ffmpeg"
 SUBS="skipped"   # yes | failed | skipped
+SUBS_WHY=""
 
 install_one() {   # download or update CutKit in $DEST, then make sure its Python packages are there
   mkdir -p "$(dirname "$DEST")"
@@ -94,7 +97,7 @@ install_one() {   # download or update CutKit in $DEST, then make sure its Pytho
     if "$PIP_PY" -m pip install $PIP_FLAGS --quiet faster-whisper >"$LOG" 2>&1; then
       [ "$SUBS" = "failed" ] || SUBS="yes"
     else
-      SUBS="failed"
+      SUBS="failed"; SUBS_WHY=$(grep -v '^[[:space:]]*$' "$LOG" | tail -2 | tr '\n' ' ')
     fi
   fi
   rm -f "$LOG"
@@ -116,7 +119,8 @@ done
 subs_note() {
   case "$SUBS" in
     yes)    say "Automatic subtitles are installed (Whisper speech recognition, through faster-whisper). The speech model, about 0.5 GB, downloads the first time you ask for subtitles." ;;
-    failed) say "Automatic subtitles could not be installed on this Python. Everything else works; to try again later:  pip install faster-whisper" ;;
+    failed) say "Automatic subtitles could not be installed on this Python. Everything else works; to try again later:  pip install faster-whisper"
+            [ -z "$SUBS_WHY" ] || say "pip said: $SUBS_WHY" ;;
   esac
 }
 if [ "${CUTKIT_SKIP_TEST:-0}" = "1" ]; then subs_note; say "Self-test skipped."; exit 0; fi
