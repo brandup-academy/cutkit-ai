@@ -46,6 +46,14 @@ Check every generated clip before using it:
 - There is no short-clip exemption for commercial music: matching systems recognise a song in seconds. Use music you have the right to use.
 - Measuring loudness is not listening. Play the result before publishing.
 
+## Lessons from real edits
+- Cutting into a shot or a voice file can cut off the first word: a Malay ad lost the start of its opening line this way. Run `check.py --project` and treat an "unclear" first line as a cut word: move the cut earlier, never just accept it.
+- When music buries the voice in a long mix, lower `voice_duck` (for example 0.15) and listen again. One mix needed a fixed dip of about 14 dB under the voice.
+- Two lines of one caption belong in one card: set the gap with `line_gap`. Placing each line as its own card sets off the overlap warning and drifts out of line.
+- The first frame is the thumbnail in WhatsApp and Facebook link previews, and it is black when the video fades in. Put the cover there with `cover.py --into`.
+- Chat apps and forms stop at 16-30 MB. Send a copy from `export.py --max-mb`, never a re-export by hand.
+- A hold at the end of an animated title, before a cut or on the end card is not lag; `check.py` leaves it out. A repeat in the middle of moving picture is lag: fix it.
+
 ## Claims
 - Only state numbers (time spent, cost, results) the owner has confirmed.
 - Do not say something was AI-generated unless it was.

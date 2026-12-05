@@ -162,6 +162,36 @@ json.dump(pd, open(pj, "w", encoding="utf-8")); p1 = py("post.py", "check", pj)
 pd["posts"]["instagram"]["hashtags"] = [f"tag{k}" for k in range(8)]
 json.dump(pd, open(pj, "w", encoding="utf-8")); p2 = py("post.py", "check", pj)
 checks += [("post: a complete caption passes; 8 Instagram hashtags fail the limit", p1.returncode == 0 and p2.returncode == 1 and "over the limit of 5" in p2.stdout)]
+# stalls: a hold that ends on a cut is not lag
+hc = os.path.join(td, "hold_cut.mp4")
+run(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=1.5", "-f", "lavfi", "-i", "mandelbrot=s=320x240:r=30", "-filter_complex",
+     "[0:v]tpad=stop_mode=clone:stop_duration=0.4[a];[1:v]trim=duration=1.5,setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1,format=yuv420p",
+     "-c:v", "libx264", hc])
+checks += [("stalls: a hold before a cut is not counted", not stalls(hc))]
+# line gap: a larger line_gap moves the second line down
+from make_card import layout
+l1 = [it["y"] for it in layout(["ONE", "TWO"], (1080, 1920), y=500) if it["line"] == 1]
+l2 = [it["y"] for it in layout(["ONE", "TWO"], (1080, 1920), y=500, line_gap=0.9) if it["line"] == 1]
+checks += [("line gap: line_gap 0.9 puts the second line lower than the default", bool(l1 and l2) and l2[0] > l1[0] + 20)]
+# speech check: numbers match however they are written
+from check import _tokens
+checks += [("speech: \"$25\" matches \"twenty-five dollars\"", _tokens("Only $25 today") == _tokens("only twenty-five dollars today"))]
+# export: a web copy and a copy under a size limit
+ew = py("export.py", out, "--web", "--out", os.path.join(td, "web.mp4"))
+em = py("export.py", out, "--max-mb", "1", "--out", os.path.join(td, "small.mp4"))
+wi = info(os.path.join(td, "web.mp4")) if ew.returncode == 0 else {"width": 0}
+checks += [("export: --web is 720 wide; --max-mb 1 is under 1 MB", wi["width"] == 720 and em.returncode == 0
+            and os.path.getsize(os.path.join(td, "small.mp4")) <= 1e6)]
+# cover on the first frame: one frame longer, and the first frame is no longer black
+shutil.copy(out, os.path.join(td, "cv.mp4"))
+ci = py("cover.py", os.path.join(td, "cv.mp4"), "--title", "COLD BREW", "--at", "5", "--out", os.path.join(td, "cv.jpg"), "--into", os.path.join(td, "cv.mp4"))
+cvp = os.path.join(td, "cv_cover.mp4"); fp = os.path.join(td, "first.png")
+ok_cv = ci.returncode == 0 and os.path.exists(cvp)
+if ok_cv:
+    run(["-i", cvp, "-frames:v", "1", "-vf", "scale=90:-2", fp])
+    from PIL import Image, ImageStat
+    ok_cv = abs(info(cvp)["duration"] - i["duration"] - 1 / 30) < 0.03 and ImageStat.Stat(Image.open(fp).convert("L")).mean[0] > 20
+checks += [("cover: --into puts the cover on the first frame (one frame longer)", ok_cv)]
 shutil.rmtree(td, ignore_errors=True)
 def speech_model_ready():   # the test never downloads the 0.5 GB speech model by itself
     try:

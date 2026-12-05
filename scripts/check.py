@@ -11,7 +11,8 @@
 
 --at T      print the loudness just before and at T, to confirm a sound effect really landed there.
 --max-mb N  fail if the file is bigger than N MB (upload limits: some forms and chat apps stop at 16-30 MB).
-Short stalls are stops of 0.1-1 s where the picture repeats: the stutter viewers call "lag".
+Short stalls are stops of 0.1-1 s where moving picture repeats: the stutter viewers call "lag". Holds at the start,
+into the ending or right before a cut, and repeats in picture that barely moves, are not counted.
 Exit code 1 if a check fails. This is a measurement, not a listen: still play the result before publishing.
 
 --gate      the fixed quality gate: every WARN except a long frozen picture counts as an issue, and the video passes only with 0 issues
@@ -33,17 +34,48 @@ def loudness(path, step=1.0):
         vals.append(-99.0 if m[1] == "-inf" else float(m[1]))
     return vals
 
-def freezes(path, min_len=1.0):
-    r = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", path, "-an", "-vf", f"freezedetect=n=-60dB:d={min_len}", "-f", "null", "-"],
+def freezes(path, min_len=1.0, noise="-60dB"):
+    r = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", path, "-an", "-vf", f"freezedetect=n={noise}:d={min_len}", "-f", "null", "-"],
                        capture_output=True, text=True)
     starts = [float(x) for x in re.findall(r"freeze_start: ([\d.]+)", r.stderr)]
     durs = [float(x) for x in re.findall(r"freeze_duration: ([\d.]+)", r.stderr)]
     return list(zip(starts, durs))
 
+def cuts(path, threshold=0.4):
+    """Times of hard cuts (a big change of picture from one frame to the next)."""
+    r = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", path, "-an", "-vf",
+                        f"scale=192:-2,select='gt(scene,{threshold})',showinfo", "-f", "null", "-"], capture_output=True, text=True)
+    return [float(x) for x in re.findall(r"pts_time:([\d.]+)", r.stderr)]
+
+def _overlap(a0, a1, b0, b1):
+    return max(0.0, min(a1, b1) - max(a0, b0))
+
 def stalls(path, min_len=0.09, max_len=1.0):
     """Short stretches where the picture stops (repeated frames), 0.1-1 s: the stutter viewers call "lag".
-    Longer stops are reported by freezes()."""
-    return [(s, d) for s, d in freezes(path, min_len) if d < max_len]
+    Longer stops are reported by freezes(). Not counted, because viewers do not see them as lag:
+      - a hold at the very start, or one that runs into the last 0.5 s (an end card or logo settling before the fade);
+      - a hold that ends on a cut (an animated title that finishes, holds, then cuts);
+      - a repeat inside picture that barely moves anyway (slow gradients, slow drifts): over half of the half-second
+        before and after it is also nearly still."""
+    raw = [(s, d) for s, d in freezes(path, min_len) if d < max_len]
+    if not raw:
+        return []
+    dur = info(path)["duration"]
+    still, cs = freezes(path, 0.05, "-45dB"), cuts(path)
+    out = []
+    for s, d in raw:
+        e = s + d
+        if s < 0.05 or e > dur - 0.5:
+            continue
+        if any(abs(e - c) < 0.1 for c in cs):
+            continue
+        win = [(max(0.0, s - 0.5), s), (e, min(dur, e + 0.5))]
+        span = sum(b - a for a, b in win) or 1.0
+        quiet = sum(_overlap(a, b, f, f + g) for a, b in win for f, g in still)
+        if quiet / span > 0.5:
+            continue
+        out.append((s, d))
+    return out
 
 def lufs(path):
     """Integrated loudness (LUFS) and true peak (dBTP), or None when there is no sound."""
@@ -86,10 +118,38 @@ def grid(path, out, every=1.0, cols=6, height=240):
 
 _PUNCT = re.compile(r"[^\w\u3040-\u30ff\u3400-\u9fff]+")
 
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+def _say(n):
+    """An integer in English words: 25 -> twenty five, 1999 -> one thousand nine hundred ninety nine."""
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        return _TENS[n // 10] + ("" if n % 10 == 0 else " " + _ONES[n % 10])
+    for size, name in ((10**9, "billion"), (10**6, "million"), (1000, "thousand"), (100, "hundred")):
+        if n >= size:
+            return _say(n // size) + " " + name + ("" if n % size == 0 else " " + _say(n % size))
+
+def _numbers(text):
+    """Write numbers, money and percentages the way they are said, so "$25", "25 dollars" and "twenty-five dollars"
+    all match. Currency codes such as RM are kept as words."""
+    t = text.lower().replace("-", " ")
+    t = re.sub(r"(\d),(\d{3})", r"\1\2", t)
+    t = re.sub(r"\$\s?(\d+(?:\.\d+)?)", r"\1 dollars", t)
+    t = re.sub(r"(\d)\s?%", r"\1 percent", t)
+    t = re.sub(r"\brm\s?(\d)", r"ringgit \1", t)
+    def word(m):
+        whole, frac = m.group(1), m.group(2)
+        s = _say(int(whole)) if len(whole) <= 12 else whole
+        return s + (" point " + " ".join(_ONES[int(c)] for c in frac) if frac else "")
+    t = re.sub(r"(\d+)(?:\.(\d+))?", word, t)
+    return t.replace("ringgit", "rm")
+
 def _tokens(text):
-    """Lower-case words; Chinese/Japanese characters count one by one."""
+    """Lower-case words; Chinese/Japanese characters count one by one; numbers are written out as words."""
     out = []
-    for w in _PUNCT.sub(" ", text.lower()).split():
+    for w in _PUNCT.sub(" ", _numbers(text)).split():
         out += list(w) if re.search(r"[\u3040-\u30ff\u3400-\u9fff]", w) else [w]
     return out
 

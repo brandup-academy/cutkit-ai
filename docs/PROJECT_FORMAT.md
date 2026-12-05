@@ -16,6 +16,7 @@ A project is one JSON file. Paths are relative to that file. Lines starting with
 | `font_index` | 0 | face inside a `.ttc` collection |
 | `accent` | `#B0F03E` | colour of `[[highlighted]]` words |
 | `upper`, `stroke` | off, 0 | every card in capitals; outline width in pixels for every card (cards can override) |
+| `line_gap` | 0.42 | space between the lines of a card, as a share of the text size (cards and `captions` can override). Use it instead of placing each line as its own card |
 | `margin` | 90 px per 1080 width | safe margin on each side for text |
 | `logo` | none | `{"file", "width": 0.22, "pos": "top-center", "from", "to"}`; width is a fraction of the frame, pos is `top|center|bottom`-`left|center|right` |
 | `captions` | none | `{"file": "captions.json", "anim": "highlight", "offset": 0, "font_size", "y", "accent", "stroke", "upper"}`; captions from `scripts/captions.py`, timed per word. `offset` shifts them if the audio starts later in the video |
@@ -59,6 +60,7 @@ A transition overlaps two shots, so the video gets shorter by the transition's l
 | `reveal` | automatic | seconds the animated reveal takes; it always ends before the card does |
 | `upper` | project value | show the lines in capitals |
 | `stroke` | project value | dark outline width in pixels (karaoke picks one automatically) |
+| `line_gap` | project value (0.42) | space between this card's lines, as a share of the text size |
 | `align` | `center` (`left` for blocks) | `left`, `center` or `right` |
 | `font`, `cjk_font`, `font_index`, `accent`, `color` | project values | per-card overrides |
 

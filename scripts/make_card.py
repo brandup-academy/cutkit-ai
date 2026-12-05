@@ -24,8 +24,8 @@ def _load(path, size, index=0):
         return ImageFont.load_default()
 
 def layout(lines, size=(1080, 1920), font=None, cjk_font=None, font_index=0, font_size=72,
-           y=None, accent="#B0F03E", color="#FFFFFF", margin=None, spacing=8):
-    """Place every character. Returns a list of dicts: ch, x, y, path, idx, sz, fill, word, line, w.
+           y=None, accent="#B0F03E", color="#FFFFFF", margin=None, spacing=8, line_gap=0.42):
+    """Place every character. `line_gap` is the space between lines as a share of the text size (0.42 = 42%). Returns a list of dicts: ch, x, y, path, idx, sz, fill, word, line, w.
     `word` numbers the words in reading order (-1 for spaces); each CJK character counts as a word."""
     W, H = size
     margin = round(W * 90 / 1080) if margin is None else margin
@@ -75,14 +75,14 @@ def layout(lines, size=(1080, 1920), font=None, cjk_font=None, font_index=0, fon
                     word = wid
                 items.append(dict(ch=ch, x=x, y=y, path=path, idx=idx, sz=sz, fill=accent if acc else color, word=word, line=li, w=cw))
                 x += cw + sp
-        y += sz + round(sz * 0.42)
+        y += sz + round(sz * float(line_gap))
     return items
 
 def draw_card(out, lines, size=(1080, 1920), font=None, cjk_font=None, font_index=0, font_size=72,
-              y=None, accent="#B0F03E", color="#FFFFFF", margin=None, spacing=8, shadow=True, stroke=0):
+              y=None, accent="#B0F03E", color="#FFFFFF", margin=None, spacing=8, shadow=True, stroke=0, line_gap=0.42):
     im = Image.new("RGBA", size, (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    for it in layout(lines, size, font, cjk_font, font_index, font_size, y, accent, color, margin, spacing):
+    for it in layout(lines, size, font, cjk_font, font_index, font_size, y, accent, color, margin, spacing, line_gap):
         f = _load(it["path"], it["sz"], it["idx"])
         if stroke:
             d.text((it["x"], it["y"]), it["ch"], font=f, fill=it["fill"], stroke_width=int(stroke), stroke_fill=(0, 0, 0, 235))
@@ -98,13 +98,14 @@ def main():
     p.add_argument("out"); p.add_argument("lines", nargs="+")
     p.add_argument("--size", default="1080x1920"); p.add_argument("--font"); p.add_argument("--cjk-font")
     p.add_argument("--font-index", type=int, default=0); p.add_argument("--font-size", type=int, default=72)
+    p.add_argument("--line-gap", type=float, default=0.42, help="space between lines, as a share of the text size");
     p.add_argument("--y", type=int); p.add_argument("--accent", default="#B0F03E"); p.add_argument("--margin", type=int)
     a = p.parse_args()
     try:
         W, H = (int(v) for v in a.size.lower().split("x"))
     except ValueError:
         sys.exit("--size must look like 1080x1920")
-    draw_card(a.out, a.lines, (W, H), a.font, a.cjk_font, a.font_index, a.font_size, a.y, a.accent, margin=a.margin)
+    draw_card(a.out, a.lines, (W, H), a.font, a.cjk_font, a.font_index, a.font_size, a.y, a.accent, margin=a.margin, line_gap=a.line_gap)
     print("wrote", a.out)
 
 if __name__ == "__main__":

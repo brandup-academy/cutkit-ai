@@ -204,7 +204,7 @@ def build(project_path, keep_temp=False, version=False, note=None):
                     continue
                 cards.append({"lines": c["lines"], "from": round(a0, 3), "to": round(b0, 3), "anim": cap.get("anim", "highlight"),
                               "char_times": [max(0.0, x - c["from"]) for x in c["char_times"]],
-                              **{k: cap[k] for k in ("font_size", "y", "accent", "color", "font", "cjk_font", "stroke", "upper") if k in cap}})
+                              **{k: cap[k] for k in ("font_size", "y", "accent", "color", "font", "cjk_font", "stroke", "upper", "line_gap") if k in cap}})
         from make_card import layout as _layout
         logo = pj.get("logo"); logo_box = None
         if logo:
@@ -252,8 +252,9 @@ def build(project_path, keep_temp=False, version=False, note=None):
             font = c.get("font", pj.get("font")); cjk = c.get("cjk_font", pj.get("cjk_font"))
             kw = dict(font=P(font) if font else None, cjk_font=P(cjk) if cjk else None,
                       font_index=c.get("font_index", pj.get("font_index", 0)), font_size=c.get("font_size", round(72 * W / 1080)),
-                      y=c.get("y"), accent=c.get("accent", pj.get("accent", "#B0F03E")), color=c.get("color", "#FFFFFF"), margin=pj.get("margin"))
-            its = _layout(c["lines"], (W, H), kw["font"], kw["cjk_font"], kw["font_index"], kw["font_size"], kw["y"], margin=kw["margin"])
+                      y=c.get("y"), accent=c.get("accent", pj.get("accent", "#B0F03E")), color=c.get("color", "#FFFFFF"), margin=pj.get("margin"),
+                      line_gap=float(c.get("line_gap", pj.get("line_gap", 0.42))))
+            its = _layout(c["lines"], (W, H), kw["font"], kw["cjk_font"], kw["font_index"], kw["font_size"], kw["y"], margin=kw["margin"], line_gap=kw["line_gap"])
             sizes = [it["sz"] for it in its]
             if its:
                 box = (min(it["x"] for it in its), min(it["y"] for it in its), max(it["x"] + it["w"] for it in its),

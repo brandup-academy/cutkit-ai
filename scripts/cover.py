@@ -14,7 +14,13 @@
 --place     top | middle | bottom (default middle). Instagram's profile grid shows the middle 3:4 of a 9:16
             cover, so the title is kept inside that area; the result says if anything falls outside it.
 --size      cover size (default: the video's own size). Wider or taller sources are centre-cropped.
+--into VIDEO  also write VIDEO_cover.mp4: the video with the cover as its first frame (`--hold`, default one frame).
+            Link previews in WhatsApp, Facebook and Telegram and some upload screens use the first frame, which is black
+            when the video fades in. Picture and sound stay in sync. Pick the in-app cover as well where the app offers it.
 Needs Pillow and numpy. Writes a JPG (quality 92).
+
+  python3 scripts/cover.py out.mp4 --title "..." --into out.mp4            cover.jpg + out_cover.mp4
+  python3 scripts/cover.py out.mp4 --use cover.jpg --into out.mp4          put an existing cover image first
 """
 import argparse, os, shutil, sys, tempfile
 import numpy as np
@@ -145,15 +151,42 @@ def make_cover(video, title, out, at=None, kicker=None, size=None, place="middle
         notes.append(f"WARN the title was shrunk to {smallest}px to fit: shorten it or split it over more lines")
     return at, notes
 
+def put_first(video, cover, out=None, hold=None):
+    """Write a copy of `video` whose first frame(s) show `cover`. hold = seconds (default: one frame)."""
+    vi = info(video)
+    W, H, fps = vi["width"], vi["height"], vi["fps"] or 30
+    hold = max(float(hold) if hold else 1.0 / fps, 1.0 / fps)
+    out = out or os.path.splitext(video)[0] + "_cover.mp4"
+    ms = int(round(hold * 1000))
+    fc = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={fps},format=yuv420p,trim=duration={hold:.4f}[c];"
+          f"[1:v]setsar=1,fps={fps},format=yuv420p[v];[c][v]concat=n=2:v=1:a=0[vv]")
+    args = ["-loop", "1", "-t", f"{hold + 1:.3f}", "-i", cover, "-i", video, "-filter_complex"]
+    maps = ["-map", "[vv]"]
+    if vi["has_audio"]:
+        fc += f";[1:a]adelay={ms}:all=1[aa]"; maps += ["-map", "[aa]", "-c:a", "aac", "-b:a", "192k"]
+    run(args + [fc] + maps + ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-r", f"{fps:g}", "-movflags", "+faststart", out])
+    return out, hold
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("video"); p.add_argument("--title", required=True); p.add_argument("--kicker")
+    p.add_argument("video"); p.add_argument("--title"); p.add_argument("--kicker")
+    p.add_argument("--use", help="an existing cover image: skip making one")
+    p.add_argument("--into", help="write VIDEO_cover.mp4 with the cover as the first frame")
+    p.add_argument("--hold", type=float, help="with --into: seconds the cover shows (default one frame)")
     p.add_argument("--at", type=float); p.add_argument("--out", default="cover.jpg"); p.add_argument("--size")
     p.add_argument("--place", choices=["top", "middle", "bottom"], default="middle"); p.add_argument("--logo")
     p.add_argument("--accent", default="#B0F03E"); p.add_argument("--font"); p.add_argument("--font-size", type=int)
     p.add_argument("--candidates", help="also write the six best frames, labelled with their times")
     p.add_argument("--project", help="project file: skip frames where a caption card is on screen")
     a = p.parse_args()
+    if a.use:
+        if not a.into:
+            sys.exit("--use needs --into VIDEO")
+        o, h = put_first(a.into, a.use, hold=a.hold)
+        print(f"video with the cover first: {o} (cover shows {h:.3f}s)")
+        return
+    if not a.title:
+        sys.exit("--title is required (or use --use cover.jpg --into VIDEO)")
     size = None
     if a.size:
         try:
@@ -167,6 +200,9 @@ def main():
     for n in notes:
         print("  " + n)
     print("Look at the cover before using it: the frame was chosen by measurement, not by eye.")
+    if a.into:
+        o, h = put_first(a.into, a.out, hold=a.hold)
+        print(f"video with the cover first: {o} (cover shows {h:.3f}s)")
 
 if __name__ == "__main__":
     main()

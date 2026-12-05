@@ -146,7 +146,8 @@ python3 scripts/build.py examples/fx_project.json
 
 ## 封面、文案与质量关卡
 
-- **封面：** `scripts/cover.py` 按清晰度、亮度和对比度挑出最好的一帧（跳过已有字幕卡的画面），把标题放在 Instagram 主页九宫格会显示的中间 3:4 区域内。`--candidates` 输出六个候选帧供挑选。
+- **封面：** `scripts/cover.py` 按清晰度、亮度和对比度挑出最好的一帧（跳过已有字幕卡的画面），把标题放在 Instagram 主页九宫格会显示的中间 3:4 区域内。`--candidates` 输出六个候选帧供挑选。`--into out.mp4` 会把封面放在视频第一帧（WhatsApp、Facebook 的链接预览显示的就是第一帧）。
+- **压缩版：** `scripts/export.py --web` 输出 720p 网页版；`--max-mb 16` 压到聊天软件或上传表格的大小限制以内。
 - **文案：** `scripts/post.py` 按平台（Instagram、Facebook、TikTok、YouTube Shorts、小红书）建立贴文，由 AI 助手根据项目里的内容写开头、正文、行动号召和话题标签；`post.py check` 按各平台的字数与标签上限检查，并检查视频本身：前 1.5 秒有字、无声也看得懂、时长、封面。这是上限与常见做法的检查清单，不保证流量。
 - **质量关卡：** `check.py --gate` 只有在没有失败、没有警告时才通过，没有可放宽的选项，并记录每个版本；新版本变差时会指出该退回哪个版本，避免长时间修改越改越差。
 

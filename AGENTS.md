@@ -25,9 +25,10 @@ Long edits drift: an agent can keep "fixing" a cut until it is worse, or loosen 
 
 ## Cover and social post (`scripts/cover.py`, `scripts/post.py`)
 After the video passes the gate:
-1. Cover: `python3 scripts/cover.py out.mp4 --title "LINE ONE|[[LINE TWO]]" [--kicker "..."] --project project.json --candidates picks.jpg --out cover.jpg`. It picks a sharp, well-lit frame with no caption card on it and keeps the title inside the middle 3:4 that Instagram's profile grid shows. Look at the cover and at `picks.jpg`; use `--at T` for a better frame. Only put words the user supplied in the title.
+1. Cover: `python3 scripts/cover.py out.mp4 --title "LINE ONE|[[LINE TWO]]" [--kicker "..."] --project project.json --candidates picks.jpg --out cover.jpg`. It picks a sharp, well-lit frame with no caption card on it and keeps the title inside the middle 3:4 that Instagram's profile grid shows. Look at the cover and at `picks.jpg`; use `--at T` for a better frame. Only put words the user supplied in the title. Add `--into out.mp4` to also write `out_cover.mp4` with the cover as its first frame: link previews (WhatsApp, Facebook, Telegram) show the first frame, which is black when the video fades in. `--use cover.jpg --into out.mp4` does this with an existing cover.
 2. Post: `python3 scripts/post.py new out.mp4 --platforms instagram,tiktok,youtube --project project.json --cover cover.jpg`. It lists the facts in the project. Write each platform's `hook` (first line, with the main search keyword), `body`, one `cta`, a few specific `hashtags` and the `keywords`, from those facts and what the user told you, never invented claims or prices. Run `post.py check post.json` and fix every FAIL and WARN, then `post.py write post.json` for a copy-paste file.
-3. The user publishes. These scripts never post anything. Platform limits live in `rules/platforms.json` (with the date they were checked); say so if a limit may be out of date.
+3. Size: `python3 scripts/export.py out.mp4 --web` writes a 720p copy for websites; `--max-mb 16` fits a chat app or upload form. The original is never changed; look at the copy, since compression shows first on text.
+4. The user publishes. These scripts never post anything. Platform limits live in `rules/platforms.json` (with the date they were checked); say so if a limit may be out of date.
 
 ## One-sentence ad workflow (`scripts/ad.py`)
 Use this when the user asks for an ad from a short description.
@@ -62,7 +63,7 @@ Read the `WARN` lines and fix them before showing the result. `build.py` warns a
 `shake` on more than one shot or `flash`/`glitch` on more than two; heavily cropped sources with no `cx`/`cy`; text too dense to read,
 shrunk to fit, repeated, overlapping another card or covering the logo; a logo with no transparent background; sound effects or voice
 lines that overlap or run past the end of the video; highlight boxes shown under 1 s; low disk space. `check.py` warns about frozen pictures, short stalls (0.1-1 s of
-repeated frames), near-silent seconds, and loudness far from -14 LUFS; with `--project`/`--speech`, voice lines that are missing, unclear or
+repeated frames in moving picture; holds at the start, at the end and before a cut, and repeats in picture that barely moves, are not counted), near-silent seconds, and loudness far from -14 LUFS; with `--project`/`--speech`, voice lines that are missing, unclear or
 heard far from their time, and speech that runs into the last frame.
 
 ## Reading the user's notes

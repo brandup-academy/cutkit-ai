@@ -141,6 +141,7 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 | `scripts/check.py` | Check a finished video: grid, stalls, loudness, speech; `--gate` is the fixed pass/fail quality gate |
 | `scripts/cover.py` | Cover thumbnail: best frame plus title, kept inside the profile-grid crop |
 | `scripts/post.py` | Social post captions per platform, checked against `rules/platforms.json` |
+| `scripts/export.py` | Smaller copy for the web (`--web`, 720p) or under a size limit (`--max-mb 16`) |
 | `scripts/locate.py` | What is on screen at a given time of the finished video |
 | `scripts/vo.py` | Voiceover: segments, tighten pauses, fit to length, split into lines |
 | `scripts/beats.py` | Music tempo, and cuts moved onto the beat |
@@ -161,7 +162,8 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 
 ## Cover, caption and the quality gate
 
-- **Cover:** `scripts/cover.py` scores frames for sharpness, light and contrast, skips frames that already carry a caption, and puts your title on the best one, inside the middle 3:4 that Instagram's profile grid shows. `--candidates` writes the six best frames to choose from.
+- **Cover:** `scripts/cover.py` scores frames for sharpness, light and contrast, skips frames that already carry a caption, and puts your title on the best one, inside the middle 3:4 that Instagram's profile grid shows. `--candidates` writes the six best frames to choose from. `--into out.mp4` also puts the cover on the video's first frame, which link previews in WhatsApp and Facebook show.
+- **Smaller copies:** `scripts/export.py --web` makes a 720p copy for websites; `--max-mb 16` fits chat apps and upload forms.
 - **Caption:** `scripts/post.py` sets up one post per platform (Instagram, Facebook, TikTok, YouTube Shorts, Xiaohongshu) from the facts in your project. Your assistant writes the hook, body, call to action and hashtags; `post.py check` measures them against each platform's limits and the things feeds reward in the video: words on screen in the first 1.5 s, text for sound-off viewing, length, a cover. It is a checklist of limits and common practice, not a promise of reach.
 - **Quality gate:** `check.py --gate` passes a video only with no failures and no warnings, has no options to loosen, and logs every version. When a later version is worse, it names the last good one to go back to, so long editing sessions do not drift.
 
