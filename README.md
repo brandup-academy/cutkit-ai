@@ -190,6 +190,10 @@ CutKit code is licensed under [MIT](LICENSE). For redistribution, check each com
 
 The current workflow ends with a video export for the account owner to review, listen to and publish manually. Instagram monitoring and API publishing are planned features.
 
+## Contributing
+
+Recipes, doc fixes, translations and bug reports are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a recipe and the checks to run before a pull request.
+
 ## Built with Claude
 
 CutKit was built with Claude Code, using Claude Opus 5.5 and Claude Fable 5.2.

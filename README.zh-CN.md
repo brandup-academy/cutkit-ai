@@ -178,6 +178,10 @@ World Director 做的是预演用的低模画面，不是最终成片；最终�
 
 **案例：** [BLOOMWAY RUN](https://bloomway-run.vercel.app) 是一个能玩的 AI 电影游戏，画面和配乐由 Bloomway 生成，宣传片用这套流程剪辑和配音效。
 
+## 参与贡献
+
+欢迎提交新的广告模板（recipe）、文档修正、翻译和问题报告。新增模板的方法和提交前要跑的检查，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
 ## 用 Claude 制作
 
 CutKit 用 Claude Code 开发，使用的模型是 Claude Opus 5.5 和 Claude Fable 5.2。
