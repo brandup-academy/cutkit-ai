@@ -1,6 +1,6 @@
 ---
 name: cutkit-ai
-description: Make and edit short video ads and promo videos with ffmpeg - one-sentence ad workflow (recipe, storyboard, cost quote, Bloomway assets), 9:16 or 16:9 cuts, effects, transitions, animated text, auto subtitles, brand intro/outro, music and per-shot sound effects. Use when asked to make an ad from a sentence, or to cut, re-cut, caption, add text, effects or sound to a promo, trailer, hook or social video.
+description: Make and edit short video ads and promo videos with ffmpeg - one-sentence ad workflow (recipe, storyboard, cost quote, Bloomway assets), 9:16 or 16:9 cuts, effects, transitions, animated text, auto subtitles, brand intro/outro, music and per-shot sound effects, cover thumbnails and social post captions checked against platform limits. Use when asked to make an ad from a sentence, or to cut, re-cut, caption, add text, effects or sound to a promo, trailer, hook or social video.
 ---
 
 # Promo video editing
@@ -22,8 +22,21 @@ A toolkit that builds a short promo video from one JSON project file using ffmpe
 5. Sound effects: `python3 scripts/cut_clip.py SRC START clip.mp4` makes a 6 s silent clip for a video-to-sound-effect tool. Generating audio usually costs credits: tell the user the cost and get a yes first. Add the result as a cue; trim with `start`/`end` so the loud part lands on the action. Put voiceover in `voice`, not `cues`: music and effects then dip under it automatically.
 6. Verify: `python3 scripts/check.py out.mp4 --expect WxH --at T ...` for each cue time, plus `--grid grid.jpg` (frames every second, each labelled with its m:ss time). Look at the grid. If the project has voice lines with `text`, add `--project project.json` (or `--speech script.txt` for a plain script, one line per row): it listens to the result and confirms every line is heard, near its time. Read every `WARN` line from `build.py` and `check.py` (short stalls, loudness, file size) and fix it.
    When the user is giving notes, build with `--version --note "..."` so every version they watched is kept (`NAME_v01.mp4`, `versions.log`).
+   Finish with `--gate` (see "Checkpoints, the quality gate and when to stop" below).
 7. Before sending a new version, go through the user's earlier notes one by one and confirm each is fixed, using the sheet and `check.py --at`. Do not hand the user the job of finding what is still wrong.
 8. Report what you measured and say plainly that you did not listen to or watch the result. Name anything that is approximate.
+
+## Checkpoints, the quality gate and when to stop
+Long edits drift: an agent can keep "fixing" a cut until it is worse, or loosen a check until it passes. Three rules:
+1. **Checkpoint every passing version.** Build with `--version --note "..."`, then run `python3 scripts/check.py NAME_vNN.mp4 --gate` (add `--expect`, `--project` as usual). A version that passes the gate is a checkpoint: keep it, never overwrite it.
+2. **The gate is fixed.** It passes only with no FAIL and no WARN (a long frozen picture is reported but not counted). It has no options. Never edit `check.py` or the project to make the gate pass without fixing the cause: no removing voice lines from `--project`, no dropping `--expect`, no turning loudness off.
+3. **Stop on worse.** The gate logs every result in `gate.log` beside the video. If it says `WORSE than NAME_vNN`, stop editing the new version: go back to that checkpoint, tell the user what you tried and why it was worse, and ask before trying something else. Also stop and report when a note cannot be fixed after two attempts, instead of trying variations.
+
+## Cover and social post (`scripts/cover.py`, `scripts/post.py`)
+After the video passes the gate:
+1. Cover: `python3 scripts/cover.py out.mp4 --title "LINE ONE|[[LINE TWO]]" [--kicker "..."] --project project.json --candidates picks.jpg --out cover.jpg`. It picks a sharp, well-lit frame with no caption card on it and keeps the title inside the middle 3:4 that Instagram's profile grid shows. Look at the cover and at `picks.jpg`; use `--at T` for a better frame. Only put words the user supplied in the title.
+2. Post: `python3 scripts/post.py new out.mp4 --platforms instagram,tiktok,youtube --project project.json --cover cover.jpg`. It lists the facts in the project. Write each platform's `hook` (first line, with the main search keyword), `body`, one `cta`, a few specific `hashtags` and the `keywords`, from those facts and what the user told you, never invented claims or prices. Run `post.py check post.json` and fix every FAIL and WARN, then `post.py write post.json` for a copy-paste file.
+3. The user publishes. These scripts never post anything. Platform limits live in `rules/platforms.json` (with the date they were checked); say so if a limit may be out of date.
 
 ## One-sentence ad workflow (`scripts/ad.py`)
 Use this when the user asks for an ad from a short description.

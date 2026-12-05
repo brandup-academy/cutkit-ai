@@ -1,0 +1,56 @@
+{
+  "_about": "Platform limits used by scripts/post.py. Checked December 2026 from public sources; platforms change these without notice, so null means not confirmed and is not checked. Update a value only from the platform's own help page or composer, and change `checked` when you do.",
+  "checked": "2026-12",
+  "instagram": {
+    "label": "Instagram Reels",
+    "caption_max": 2200,
+    "preview_chars": 125,
+    "hashtags_max": 5,
+    "hashtags_note": "Instagram moved from 30 to 5 hashtags per post and Reel in December 2025 (reported); some sources still quote 30, so 5 is the safe limit.",
+    "links_clickable": false,
+    "title_max": null,
+    "max_seconds": 180,
+    "aspect": "9:16"
+  },
+  "facebook": {
+    "label": "Facebook Reels",
+    "caption_max": null,
+    "preview_chars": 125,
+    "hashtags_max": null,
+    "links_clickable": true,
+    "title_max": null,
+    "max_seconds": null,
+    "aspect": "9:16"
+  },
+  "tiktok": {
+    "label": "TikTok",
+    "caption_max": 4000,
+    "preview_chars": null,
+    "hashtags_max": null,
+    "links_clickable": false,
+    "title_max": null,
+    "max_seconds": 600,
+    "aspect": "9:16"
+  },
+  "youtube": {
+    "label": "YouTube Shorts",
+    "caption_max": 5000,
+    "preview_chars": null,
+    "hashtags_max": 60,
+    "hashtags_note": "YouTube ignores all hashtags on a video that has more than 60; the first three are shown above the title.",
+    "links_clickable": false,
+    "title_max": 100,
+    "max_seconds": 180,
+    "aspect": "9:16"
+  },
+  "xiaohongshu": {
+    "label": "Xiaohongshu (RED)",
+    "caption_max": 1000,
+    "preview_chars": null,
+    "hashtags_max": null,
+    "links_clickable": false,
+    "title_max": 20,
+    "max_seconds": null,
+    "aspect": "3:4 or 9:16"
+  }
+}

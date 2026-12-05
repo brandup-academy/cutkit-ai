@@ -138,7 +138,9 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 | `scripts/anim_text.py` | Animated text |
 | `scripts/captions.py` | Auto subtitles (optional) |
 | `scripts/motion.py` + `motion/` | Brand intro and outro (Python, or HyperFrames) |
-| `scripts/check.py` | Check a finished video: grid, stalls, loudness, speech |
+| `scripts/check.py` | Check a finished video: grid, stalls, loudness, speech; `--gate` is the fixed pass/fail quality gate |
+| `scripts/cover.py` | Cover thumbnail: best frame plus title, kept inside the profile-grid crop |
+| `scripts/post.py` | Social post captions per platform, checked against `rules/platforms.json` |
 | `scripts/locate.py` | What is on screen at a given time of the finished video |
 | `scripts/vo.py` | Voiceover: segments, tighten pauses, fit to length, split into lines |
 | `scripts/beats.py` | Music tempo, and cuts moved onto the beat |
@@ -156,6 +158,12 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 | `rules/general.md` | General editing rules |
 | `rules/my-preferences.example.md` | Example of a personal preferences file |
 | `AGENTS.md` / `SKILL.md` | Instructions for Codex and Claude Code |
+
+## Cover, caption and the quality gate
+
+- **Cover:** `scripts/cover.py` scores frames for sharpness, light and contrast, skips frames that already carry a caption, and puts your title on the best one, inside the middle 3:4 that Instagram's profile grid shows. `--candidates` writes the six best frames to choose from.
+- **Caption:** `scripts/post.py` sets up one post per platform (Instagram, Facebook, TikTok, YouTube Shorts, Xiaohongshu) from the facts in your project. Your assistant writes the hook, body, call to action and hashtags; `post.py check` measures them against each platform's limits and the things feeds reward in the video: words on screen in the first 1.5 s, text for sound-off viewing, length, a cover. It is a checklist of limits and common practice, not a promise of reach.
+- **Quality gate:** `check.py --gate` passes a video only with no failures and no warnings, has no options to loosen, and logs every version. When a later version is worse, it names the last good one to go back to, so long editing sessions do not drift.
 
 ## What is tested
 

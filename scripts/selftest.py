@@ -141,6 +141,27 @@ json.dump({"out": os.path.join(td, "box.mp4"), "size": [640, 360], "fps": 30, "f
 br = py("build.py", bx)
 checks += [("screen recording: highlight boxes build, and a 0.6s box is flagged", br.returncode == 0 and os.path.exists(os.path.join(td, "box.mp4"))
             and "hold it at least 1s" in br.stdout)]
+# cover: a sharp frame with no caption card on it, the title drawn on top, at the video's size
+cv = os.path.join(td, "cover.jpg")
+cr = py("cover.py", out, "--project", os.path.join(root, "examples", "demo_project.json"), "--title", "ONE LINE|[[ONE AD]]", "--out", cv)
+cw = Image.open(cv).size if cr.returncode == 0 and os.path.exists(cv) else (0, 0)
+checks += [("cover: thumbnail written at the video's size, off the caption cards", cw == (info(out)["width"], info(out)["height"]) and "frame at" in cr.stdout)]
+# quality gate: the demo passes, a worse later version is told to go back
+gd = os.path.join(td, "gate"); os.makedirs(gd)
+shutil.copy(out, os.path.join(gd, "g_v01.mp4")); shutil.copy(sp, os.path.join(gd, "g_v02.mp4"))
+g1 = py("check.py", os.path.join(gd, "g_v01.mp4"), "--gate"); g2 = py("check.py", os.path.join(gd, "g_v02.mp4"), "--gate")
+checks += [("gate: the demo passes; a version with a stall fails and points back to v01",
+            g1.returncode == 0 and "gate: PASS" in g1.stdout and g2.returncode == 1 and "WORSE than g_v01.mp4" in g2.stdout)]
+# post: limits and video checks for the caption
+pj = os.path.join(td, "post.json")
+py("post.py", "new", out, "--platforms", "instagram,youtube", "--project", os.path.join(root, "examples", "demo_project.json"), "--cover", cv, "--out", pj)
+pd = json.load(open(pj, encoding="utf-8")) if os.path.exists(pj) else {"posts": {"instagram": {}, "youtube": {}}}
+pd["posts"]["instagram"].update(hook="One sentence in, one ad out.", body="Edited with CutKit.", cta="Comment PLAY.", hashtags=["aivideo", "ads"], keywords=["ad"])
+pd["posts"]["youtube"].update(title="One sentence, one ad", hook="One sentence in, one ad out.", cta="Subscribe.", hashtags=["shorts"], keywords=["ad"])
+json.dump(pd, open(pj, "w", encoding="utf-8")); p1 = py("post.py", "check", pj)
+pd["posts"]["instagram"]["hashtags"] = [f"tag{k}" for k in range(8)]
+json.dump(pd, open(pj, "w", encoding="utf-8")); p2 = py("post.py", "check", pj)
+checks += [("post: a complete caption passes; 8 Instagram hashtags fail the limit", p1.returncode == 0 and p2.returncode == 1 and "over the limit of 5" in p2.stdout)]
 shutil.rmtree(td, ignore_errors=True)
 def speech_model_ready():   # the test never downloads the 0.5 GB speech model by itself
     try:
