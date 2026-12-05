@@ -13,6 +13,11 @@
 --candidates FILE  also write the six best frames side by side, labelled with their times, to choose --at from.
 --place     top | middle | bottom (default middle). Instagram's profile grid shows the middle 3:4 of a 9:16
             cover, so the title is kept inside that area; the result says if anything falls outside it.
+--look      bold (default): centred bold title with an outline on a dark band.
+            editorial: left-aligned title in the accent colour with a soft shadow, an optional --kicker above and --sub
+            below, a gentle dark fade over the bottom of the picture, all inside the 3:4 grid crop. A serif font suits
+            it (--font, e.g. Songti for Chinese on a Mac).
+--sub TEXT  editorial look: a smaller line under the title.
 --size      cover size (default: the video's own size). Wider or taller sources are centre-cropped.
 --into VIDEO  also write VIDEO_cover.mp4: the video with the cover as its first frame (`--hold`, default one frame).
             Link previews in WhatsApp, Facebook and Telegram and some upload screens use the first frame, which is black
@@ -87,8 +92,53 @@ def fit_crop(im, W, H):
     x, y = (im.width - W) // 2, (im.height - H) // 2
     return im.crop((x, y, x + W, y + H))
 
+def _soft_text(im, xy, text, font, fill, blur, alpha=170, off=(0, 4)):
+    from PIL import ImageFilter
+    sh = Image.new("L", im.size, 0)
+    ImageDraw.Draw(sh).text((xy[0] + off[0], xy[1] + off[1]), text, font=font, fill=alpha)
+    im.paste((0, 0, 0), (0, 0), sh.filter(ImageFilter.GaussianBlur(blur)))
+    ImageDraw.Draw(im).text(xy, text, font=font, fill=fill)
+
+def editorial(im, lines, kicker, sub, accent, font, fs, safe_top, safe_bot, logo):
+    """Left-aligned editorial cover: kicker, accent title, sub line, soft shadows, bottom fade, logo top-right."""
+    import re
+    from make_card import _load
+    from common import find_font
+    from PIL import ImageColor, ImageFilter
+    W, H = im.size; M = round(W * 72 / 1080)
+    cjk = bool(re.search(r"[\u3000-\u9fff]", " ".join(lines + [kicker or "", sub or ""])))
+    path = font or find_font(cjk=cjk) or find_font()
+    lines = [re.sub(r"\[\[|\]\]", "", ln) for ln in lines]
+    d = ImageDraw.Draw(im)
+    size = fs
+    while size > 24 and max(d.textlength(ln, font=_load(path, size)) for ln in lines) > W - 2 * M:
+        size -= 4
+    ft, fk = _load(path, size), _load(path, round(size * 0.37))
+    g = Image.new("L", (1, H), 0)                                  # dark fade over the bottom of the picture
+    for y in range(H):
+        u = (y - 0.47 * H) / (0.86 * H - 0.47 * H)
+        g.putpixel((0, y), int(max(0.0, min(1.0, u)) ** 1.4 * 165))
+    rgb = im.convert("RGB"); rgb.paste((10, 8, 12), (0, 0), g.resize((W, H))); im = rgb.convert("RGBA")
+    kh = round(size * 0.37 * 1.5) if kicker else 0; th = round(size * 1.2) * len(lines); sh = round(size * 0.33 * 1.6) if sub else 0
+    y = round(safe_bot - H * 0.12 - (kh + th + sh)); top = y
+    acc = ImageColor.getrgb(accent)
+    if kicker:
+        _soft_text(im, (M, y), kicker, fk, (255, 255, 255), 10); y += kh
+    for ln in lines:
+        _soft_text(im, (M, y), ln, ft, acc, 14, 190, (0, 6)); y += round(size * 1.2)
+    if sub:
+        _soft_text(im, (M, y + round(size * 0.05)), sub, _load(path, round(size * 0.33)), (255, 255, 255), 10)
+    if logo:
+        lg = Image.open(logo).convert("RGBA"); lw = round(W * 0.22)
+        lg = lg.resize((lw, round(lg.height * lw / lg.width)), Image.LANCZOS)
+        lx, ly = W - lw - M, round(safe_top + H * 0.012)
+        halo = Image.new("L", im.size, 0); halo.paste(lg.getchannel("A"), (lx, ly))
+        im.paste((0, 0, 0), (0, 0), halo.filter(ImageFilter.GaussianBlur(14)).point(lambda v: int(v * 0.7)))
+        im.alpha_composite(lg, (lx, ly))
+    return im, top, y + sh, size
+
 def make_cover(video, title, out, at=None, kicker=None, size=None, place="middle", logo=None,
-               accent="#B0F03E", font=None, font_size=None, candidates=None, project=None):
+               accent="#B0F03E", font=None, font_size=None, candidates=None, project=None, look="bold", sub=None):
     picks = None
     if at is None or candidates:
         picks = best_frames(video, project=project)
@@ -111,6 +161,15 @@ def make_cover(video, title, out, at=None, kicker=None, size=None, place="middle
     fs = font_size or round(W * 0.105)
     safe_top, safe_bot = (H - W * 4 / 3) / 2 if H > W * 4 / 3 else 0, None
     safe_bot = H - safe_top
+    if look == "editorial":
+        im, top, bottom, used = editorial(im, lines, kicker, sub, accent, font, font_size or round(W * 0.14), safe_top, safe_bot, logo)
+        im.convert("RGB").save(out, quality=92)
+        notes = []
+        if safe_top and (top < safe_top or bottom > safe_bot):
+            notes.append("WARN part of the title is outside the middle 3:4: it will be cut off in the Instagram profile grid")
+        if used < (font_size or round(W * 0.14)) * 0.6:
+            notes.append(f"WARN the title was shrunk to {used}px to fit: shorten it or split it over more lines")
+        return at, notes
     block = len(lines) * fs * 1.42 + (fs * 0.9 if kicker else 0)
     y0 = {"top": safe_top + H * 0.06, "bottom": safe_bot - block - H * 0.06}.get(place, (H - block) / 2 - H * 0.04)
 
@@ -178,6 +237,7 @@ def main():
     p.add_argument("--accent", default="#B0F03E"); p.add_argument("--font"); p.add_argument("--font-size", type=int)
     p.add_argument("--candidates", help="also write the six best frames, labelled with their times")
     p.add_argument("--project", help="project file: skip frames where a caption card is on screen")
+    p.add_argument("--look", choices=["bold", "editorial"], default="bold"); p.add_argument("--sub")
     a = p.parse_args()
     if a.use:
         if not a.into:
@@ -193,7 +253,7 @@ def main():
             size = tuple(int(v) for v in a.size.lower().split("x"))
         except ValueError:
             sys.exit("--size must look like 1080x1920")
-    at, notes = make_cover(a.video, a.title, a.out, a.at, a.kicker, size, a.place, a.logo, a.accent, a.font, a.font_size, a.candidates, a.project)
+    at, notes = make_cover(a.video, a.title, a.out, a.at, a.kicker, size, a.place, a.logo, a.accent, a.font, a.font_size, a.candidates, a.project, a.look, a.sub)
     print(f"cover: {a.out} (frame at {at:.2f}s)")
     if a.candidates:
         print(f"candidates: {a.candidates}")

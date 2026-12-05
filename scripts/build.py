@@ -115,7 +115,7 @@ def build(project_path, keep_temp=False, version=False, note=None):
             if z:
                 vf.append(f"scale=w='trunc({W}*(1+{z}*t/{d})/2)*2':h='trunc({H}*(1+{z}*t/{d})/2)*2':eval=frame:flags=bilinear,crop={W}:{H}")
             vf += fx_chain(list(s.get("fx", [])) + list(look), W, H, d)
-            vf.append(f"fps={fps},setsar=1,format=yuv420p")
+            vf.append(f"fps={fps},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2")   # exact length: a shot can come out a frame short
             seg = os.path.join(tmp, f"s{i:03d}.mp4")
             if "motion" in s:                                       # animated brand title rendered with HyperFrames
                 from motion import render_title

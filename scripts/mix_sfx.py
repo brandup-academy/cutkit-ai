@@ -10,7 +10,7 @@ cues.json / voice.json: [{"file": "roar.wav", "at": 39.7, "start": 0.0, "end": 6
 Music dips to `duck` while a sound effect plays. While a voice line plays, music and effects are compressed under
 the voice so it stays clear. Every input is made stereo first, so mono and stereo files mix at the same level.
 The result is normalised to `loudness` LUFS (default -14, what Instagram, TikTok and YouTube play back at) with a
-two-pass measurement, and peaks are kept below -1.5 dBTP. The picture is copied, not re-encoded.
+two-pass measurement, and peaks are kept below -1.5 dBTP (aimed at -2.0, since AAC encoding raises them a little). The picture is copied, not re-encoded.
 """
 import argparse, json, os, re, subprocess, sys
 from common import run, info, ffmpeg
@@ -60,11 +60,13 @@ def _graph(video, cues, voice, sfx_dir, voice_dir, duck, gain, voice_duck):
             fc.append(f"{''.join(vo)}amix=inputs={len(vo)}:normalize=0:duration=longest,apad,atrim=0:{vdur:.3f},asplit=2[vk0][vm]")
         else:
             fc.append(f"{vo[0]}apad,atrim=0:{vdur:.3f},asplit=2[vk0][vm]")
-        fc.append("[vk0]volume=10[vk]")             # the compressor listens to a +20 dB copy, so quiet recordings still trigger it
+        fc.append("[vk0]volume=10,apad[vk]")             # the compressor listens to a +20 dB copy, so quiet recordings still trigger it
         # music and effects drop to about `voice_duck` of their level while the voice speaks: the compressor works hard
         # and `mix` keeps (1 - mix) of the dry signal, so the depth does not depend on how loud the voice file is
         wet = max(0.0, min(0.95, 1 - float(voice_duck)))
-        fc.append(f"[ms][vk]sidechaincompress=threshold=0.003:ratio=20:attack=20:release=350:knee=2:mix={wet:.2f}[duck]")
+        # both inputs padded and the result trimmed: sidechaincompress stops early and drops the last ~0.4 s otherwise
+        fc.append(f"[ms]apad[msp];[msp][vk]sidechaincompress=threshold=0.003:ratio=20:attack=20:release=350:knee=2:mix={wet:.2f},"
+                  f"atrim=0:{vdur:.3f}[duck]")
         fc.append("[duck][vm]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[mix]")
     else:
         fc.append("[ms]alimiter=limit=0.95[mix]")
@@ -96,7 +98,7 @@ def mix(video, out, cues=None, sfx_dir=".", duck=0.5, gain=1.4, voice=None, voic
     if loudness not in (None, False):
         target = float(loudness); v = measure(ins, fc, target)
         if v:
-            final = (f"[mix]loudnorm=I={target}:TP=-1.5:LRA=11:measured_I={v['input_i']}:measured_TP={v['input_tp']}:"
+            final = (f"[mix]loudnorm=I={target}:TP=-2.0:LRA=11:measured_I={v['input_i']}:measured_TP={v['input_tp']}:"
                      f"measured_LRA={v['input_lra']}:measured_thresh={v['input_thresh']}:offset={v['target_offset']}:linear=true,"
                      f"aresample=48000[a]")
             print(f"  loudness: {float(v['input_i']):.1f} LUFS measured, set to {target:g} LUFS")

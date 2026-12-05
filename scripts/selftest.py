@@ -192,6 +192,34 @@ if ok_cv:
     from PIL import Image, ImageStat
     ok_cv = abs(info(cvp)["duration"] - i["duration"] - 1 / 30) < 0.03 and ImageStat.Stat(Image.open(fp).convert("L")).mean[0] > 20
 checks += [("cover: --into puts the cover on the first frame (one frame longer)", ok_cv)]
+# delivery spec: the demo meets the ig spec; with a voice line, sound and picture still end together
+from spec import check_spec, _stream_len
+sres = check_spec(out, "ig", os.path.join(root, "examples", "demo_project.json"))
+checks += [("spec: the demo meets the ig delivery spec (size, fps, codecs, loudness, peak, length, safe zone)",
+            not [m for l, m in sres if l in ("FAIL", "WARN")])]
+vv = os.path.join(td, "voice.mp4")
+if os.path.exists(vv):
+    lv_, la_ = _stream_len(vv, "v"), _stream_len(vv, "a")
+    checks += [(f"mix: with a voice line the sound runs the full length ({la_:.2f}s of {lv_:.2f}s)", bool(lv_ and la_) and abs(lv_ - la_) <= 0.07)]
+# jump cuts: two spoken parts with a long silence between them become one cut, on whole frames
+tk = os.path.join(td, "talk.mp4")
+run(["-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=4", "-f", "lavfi",
+     "-i", "sine=f=300:d=4,volume='if(between(t,1.2,2.8),0,1)':eval=frame", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", tk])
+j1 = py("jumpcut.py", tk, "--keep-ng"); j2 = py("jumpcut.py", tk, "--render")
+jp = json.load(open(os.path.join(td, "talk_cutplan.json"))) if j1.returncode == 0 else {"keep": []}
+jd = info(os.path.join(td, "talk_cut.mp4"))["duration"] if j2.returncode == 0 else 0
+on_frames = all(abs(x * 30 - round(x * 30)) < 1e-3 for k in jp["keep"] for x in k)
+checks += [(f"jumpcut: the silence is cut (4.0s -> {jd:.1f}s), two parts, cuts on whole frames",
+            len(jp["keep"]) == 2 and on_frames and 2.3 < jd < 3.2)]
+# teardown and health check write their reports
+tdn = py("teardown.py", out, "--out", os.path.join(td, "tear"), "--no-speech")
+st_md = open(os.path.join(td, "tear", "style.md"), encoding="utf-8").read() if tdn.returncode == 0 else ""
+checks += [("teardown: frames and style.md with the demo's 2 cuts", "Hard cuts: 2" in st_md and os.path.exists(os.path.join(td, "tear", "frames_first3s.jpg")))]
+rc = py("reelcheck.py", out, "--project", os.path.join(root, "examples", "demo_project.json"), "--out", os.path.join(td, "rc.md"))
+checks += [("reelcheck: scores hook, text and pacing and leaves room for 3 hooks",
+            rc.returncode == 0 and "pacing" in rc.stdout and "Three new hooks" in open(os.path.join(td, "rc.md"), encoding="utf-8").read())]
+ce = py("cover.py", out, "--look", "editorial", "--kicker", "NEW", "--title", "COLD BREW", "--sub", "Every morning", "--at", "5", "--out", os.path.join(td, "ed.jpg"))
+checks += [("cover: editorial look written inside the grid crop", ce.returncode == 0 and os.path.exists(os.path.join(td, "ed.jpg")) and "WARN" not in ce.stdout)]
 shutil.rmtree(td, ignore_errors=True)
 def speech_model_ready():   # the test never downloads the 0.5 GB speech model by itself
     try:

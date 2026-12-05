@@ -15,6 +15,10 @@ Short stalls are stops of 0.1-1 s where moving picture repeats: the stutter view
 into the ending or right before a cut, and repeats in picture that barely moves, are not counted.
 Exit code 1 if a check fails. This is a measurement, not a listen: still play the result before publishing.
 
+--spec ig   delivery spec for vertical social video (see spec.py): 1080x1920, 30 fps, H.264/AAC, -14 LUFS, true peak <= -1.5,
+            sound and picture the same length, no black stretches; with --project also the text safe zone (120 px sides,
+            nothing in the bottom 340 px), captions over faces, and captions shown before the voice. FAILs and WARNs count
+            like the other checks (and in --gate).
 --gate      the fixed quality gate: every WARN except a long frozen picture counts as an issue, and the video passes only with 0 issues
             (and no FAIL). The rules are fixed in this file and have no options, so they cannot be loosened
             for one video. Each run is logged in gate.log beside the video; when a later version has more
@@ -184,6 +188,7 @@ def main():
     p.add_argument("--speech", help="voiceover script, one line per row, to check against what is actually heard")
     p.add_argument("--project", help="project file: check the `text` of each voice line, and its timing")
     p.add_argument("--lang"); p.add_argument("--hint", help="names to spell right, e.g. \"Kopi Pagi, WhatsApp\"")
+    p.add_argument("--spec", choices=["ig"], help="delivery spec check (see spec.py)")
     p.add_argument("--gate", action="store_true", help="fixed quality gate: pass only with no FAIL and no WARN; logged in gate.log")
     a = p.parse_args()
     ok = True
@@ -252,6 +257,15 @@ def main():
                 print(f"  FAIL missing: \"{short}\""); ok = False
         if words and i["duration"] - words[-1][2] < 0.15:
             warn("speech runs right up to the last frame: the last word may be cut off")
+    if a.spec:
+        from spec import check_spec
+        for lvl, msg in check_spec(a.video, a.spec, a.project):
+            if lvl == "FAIL":
+                print("  FAIL " + msg); ok = False
+            elif lvl == "WARN":
+                warn(msg)
+            else:
+                print("  note: " + msg)
     if a.grid:
         n = grid(a.video, a.grid, a.every)
         print(f"  review sheet: {a.grid} ({n} frames, one every {a.every:g}s)")

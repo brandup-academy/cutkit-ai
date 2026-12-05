@@ -151,6 +151,12 @@ python3 scripts/build.py examples/fx_project.json
 - **文案：** `scripts/post.py` 按平台（Instagram、Facebook、TikTok、YouTube Shorts、小红书）建立贴文，由 AI 助手根据项目里的内容写开头、正文、行动号召和话题标签；`post.py check` 按各平台的字数与标签上限检查，并检查视频本身：前 1.5 秒有字、无声也看得懂、时长、封面。这是上限与常见做法的检查清单，不保证流量。
 - **质量关卡：** `check.py --gate` 只有在没有失败、没有警告时才通过，没有可放宽的选项，并记录每个版本；新版本变差时会指出该退回哪个版本，避免长时间修改越改越差。
 
+## Reels：拆片、口播剪辑、交付检查、体检
+
+- **拆片：** `teardown.py ref.mp4` 测量参考视频（每 10 秒几刀、镜头长度、第一句话出现时间、语速、响度），输出帧图和带时间的文字稿，并建立 `style.md`，由 AI 助手看帧图补完，之后的剪辑照着做。
+- **口播自动剪辑：** `jumpcut.py talk.mp4` 按声音本身规划剪辑：去掉停顿、去掉重说的句子（NG）、每一刀落在整帧上、隔一段推近 10%。先给你看剪辑方案再渲染；`--render --captions` 加上在声音出现后 1–2 帧才出现的字幕。
+- **交付检查与体检：** `check.py --spec ig` 按 Reels 规格检查文件；`reelcheck.py` 给前 3 秒、安全区文字和节奏打分，并留位置写 3 个新开头。
+
 ## 已知范围
 - 在 macOS、ffmpeg 7.1、Python 3.9 上测试过。剪辑脚本是纯 Python；只有安装脚本是 shell / PowerShell。
 - Windows 和 Ubuntu：每次推送代码，GitHub Actions 会用 Python 3.11 自动运行自测 `scripts/selftest.py`，做出 8 秒演示片、动态文字示例和一句话广告示例，并核对尺寸、时长和声音，也会测试查时间、版本、画面网格、缩短配音停顿、色块和卡拉 OK 文字、Python 片头、找节拍、剪录屏空档和高亮框。语音识别在 Windows 和 Ubuntu 上只测试能否加载，真正的字幕回读和配音检查在 macOS 上测试；HyperFrames 片头不在这项自动测试里；Windows 和 Linux 上目前只有这一项测试。

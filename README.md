@@ -141,6 +141,10 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 | `scripts/check.py` | Check a finished video: grid, stalls, loudness, speech; `--gate` is the fixed pass/fail quality gate |
 | `scripts/cover.py` | Cover thumbnail: best frame plus title, kept inside the profile-grid crop |
 | `scripts/post.py` | Social post captions per platform, checked against `rules/platforms.json` |
+| `scripts/teardown.py` | Take apart a reference video: frame sheets, transcript, cuts per 10 s, a `style.md` to follow |
+| `scripts/jumpcut.py` | Talking-head edit: silences and retakes out, frame-exact cuts, punch-ins, captions after the voice |
+| `scripts/reelcheck.py` | Reel health check: score the first 3 s, safe-zone text and pacing; room for 3 new hooks |
+| `scripts/spec.py` | Delivery spec (`check.py --spec ig`): size, fps, codecs, loudness, peak, length, black frames, safe zone |
 | `scripts/export.py` | Smaller copy for the web (`--web`, 720p) or under a size limit (`--max-mb 16`) |
 | `scripts/locate.py` | What is on screen at a given time of the finished video |
 | `scripts/vo.py` | Voiceover: segments, tighten pauses, fit to length, split into lines |
@@ -166,6 +170,12 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 - **Smaller copies:** `scripts/export.py --web` makes a 720p copy for websites; `--max-mb 16` fits chat apps and upload forms.
 - **Caption:** `scripts/post.py` sets up one post per platform (Instagram, Facebook, TikTok, YouTube Shorts, Xiaohongshu) from the facts in your project. Your assistant writes the hook, body, call to action and hashtags; `post.py check` measures them against each platform's limits and the things feeds reward in the video: words on screen in the first 1.5 s, text for sound-off viewing, length, a cover. It is a checklist of limits and common practice, not a promise of reach.
 - **Quality gate:** `check.py --gate` passes a video only with no failures and no warnings, has no options to loosen, and logs every version. When a later version is worse, it names the last good one to go back to, so long editing sessions do not drift.
+
+## Reels: copy a style, cut a talking head, check before posting
+
+- **Reference teardown:** `teardown.py ref.mp4` measures a video you like (cuts per 10 s, shot length, when the first word comes, pace, loudness), writes frame sheets and a transcript, and sets up `style.md` for your assistant to finish from the frames and follow.
+- **Talking-head edit:** `jumpcut.py talk.mp4` plans the cut from the sound: silences out, restarted sentences dropped, cuts on whole frames, alternate parts 10% closer. You see the plan before anything is rendered. `--render --captions` adds captions timed to start just after the voice.
+- **Delivery spec and health check:** `check.py --spec ig` checks the file against what Reels expects; `reelcheck.py` scores the first 3 seconds, safe-zone text and pacing, and leaves room for three new hooks.
 
 ## What is tested
 

@@ -15,7 +15,8 @@ from common import ffmpeg
 CJK = re.compile(r"[　-鿿＀-￯]")
 END = re.compile(r"[.!?。！？]$")
 
-def transcribe(path, model="small", lang=None, hint=None):
+def transcribe(path, model="small", lang=None, hint=None, probs=False):
+    """Words as (word, start, end), or (word, start, end, probability) with probs=True, and the language."""
     try:
         from faster_whisper import WhisperModel
     except ImportError:
@@ -23,7 +24,7 @@ def transcribe(path, model="small", lang=None, hint=None):
     os.environ.setdefault("PATH", "")
     m = WhisperModel(model, device="cpu", compute_type="int8")
     segs, inf = m.transcribe(path, language=lang, word_timestamps=True, vad_filter=True, initial_prompt=hint)
-    words = [(w.word, float(w.start), float(w.end)) for s in segs for w in (s.words or [])]
+    words = [(w.word, float(w.start), float(w.end)) + ((float(w.probability),) if probs else ()) for s in segs for w in (s.words or [])]
     return words, inf.language
 
 SOFT = re.compile(r"[,，、;；:：]$")
