@@ -221,37 +221,6 @@ checks += [("reelcheck: scores hook, text and pacing and leaves room for 3 hooks
             rc.returncode == 0 and "pacing" in rc.stdout and "Three new hooks" in open(os.path.join(td, "rc.md"), encoding="utf-8").read())]
 ce = py("cover.py", out, "--look", "editorial", "--kicker", "NEW", "--title", "COLD BREW", "--sub", "Every morning", "--at", "5", "--out", os.path.join(td, "ed.jpg"))
 checks += [("cover: editorial look written inside the grid crop", ce.returncode == 0 and os.path.exists(os.path.join(td, "ed.jpg")) and "WARN" not in ce.stdout)]
-# keyword-title layout + faceless explainer (voice from files, so it runs on every system)
-from PIL import Image as _Im
-lt = os.path.join(td, "lay"); os.makedirs(lt, exist_ok=True)
-_Im.new("RGB", (600, 900), (240, 230, 120)).save(os.path.join(lt, "shot.png"))
-_Im.new("RGBA", (300, 600), (60, 120, 220, 255)).save(os.path.join(lt, "char.png"))
-json.dump({"dur": 3, "background": "#203040", "title": {"lines": ["3 [[AI]] tools"]}, "person": {"file": "char.png", "height": 0.3},
-           "cards": [{"file": "shot.png", "from": 0.5, "to": 3, "x": 0.62, "y": 0.4, "width": 0.4, "tilt": -4},
-                     {"file": "shot.png", "from": 1, "to": 3, "x": 0.9, "y": 0.9, "width": 0.4}]}, open(os.path.join(lt, "l.json"), "w"))
-lr = py("layout.py", os.path.join(lt, "l.json"), "--out", os.path.join(lt, "l.mp4"))
-lv = info(os.path.join(lt, "l.mp4")) if lr.returncode == 0 else {}
-checks += [("layout: title, cut-out and floating cards rendered at 1080x1920", lr.returncode == 0 and (lv.get("width"), lv.get("height")) == (1080, 1920)
-            and abs(lv.get("duration", 0) - 3) < 0.1),
-           ("layout: a card in the app's bottom zone is flagged", "bottom 340 px" in lr.stdout and lr.stdout.count("card 1") == 0)]
-for k, f in enumerate((440, 550, 660)):
-    run(["-f", "lavfi", "-i", f"anullsrc=r=48000:cl=mono:d=0.3", "-f", "lavfi", "-i", f"sine=f={f}:d=1.2", "-filter_complex",
-         "[0][1]concat=n=2:v=0:a=1", os.path.join(lt, f"v{k}.wav")])
-json.dump({"background": "#203040", "character": {"file": "char.png"}, "title": ["3 [[AI]] tools"], "voice": {"engine": "files"},
-           "lines": [{"say": "Three tools for your ads.", "file": "v0.wav"},
-                     {"say": "Tool one writes your captions.", "title": ["1. [[Captions]]"], "card": "shot.png", "file": "v1.wav"},
-                     {"say": "Comment AI for the list.", "title": ["Comment [[AI]]"], "file": "v2.wav"}], "out": "ex.mp4"},
-          open(os.path.join(lt, "s.json"), "w"))
-er = py("explainer.py", os.path.join(lt, "s.json"), "--dir", os.path.join(lt, "ex"))
-eo = os.path.join(lt, "ex", "ex.mp4")
-ecaps = json.load(open(os.path.join(lt, "ex", "ex_captions.json"))) if os.path.exists(os.path.join(lt, "ex", "ex_captions.json")) else []
-eproj = json.load(open(os.path.join(lt, "ex", "ex_project.json"))) if os.path.exists(os.path.join(lt, "ex", "ex_project.json")) else {}
-starts = [v["at"] for v in eproj.get("voice", [])]
-checks += [("explainer: script + voice files -> captioned 1080x1920 video", er.returncode == 0 and os.path.exists(eo) and info(eo)["width"] == 1080),
-           ("explainer: captions are the script's exact words and start after each line's voice",
-            "".join("".join(c["lines"]) for c in ecaps).replace(" ", "") == "ThreetoolsforyouradsToolonewritesyourcaptionsCommentAIforthelist"
-            and all(any(0 < c["from"] - (s + 0.3) < 0.1 for s in starts) for c in ecaps[:1])),
-           ("explainer: voice lines placed one after another without overlap", len(starts) == 3 and all(b - a >= 1.2 for a, b in zip(starts, starts[1:])))]
 shutil.rmtree(td, ignore_errors=True)
 def speech_model_ready():   # the test never downloads the 0.5 GB speech model by itself
     try:

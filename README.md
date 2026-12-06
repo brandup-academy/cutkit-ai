@@ -226,7 +226,3 @@ The Academy is online only. Its course is the **AI Video & Short Drama Mastercla
 *Learn AI. Create better content. Grow your brand.*
 
 MIT License © 2026 BrandUp One Sdn Bhd
-
-### Keyword-title layout and faceless explainers
-- `scripts/layout.py layout.json`: big keyword title, an optional cut-out person or character (transparent PNG, alpha video or green screen), and floating screenshot cards; safe-zone warnings.
-- `scripts/explainer.py script.json`: a script becomes a captioned 1080x1920 video with no presenter. Voice from macOS `say`, the free `edge-tts` package (unofficial; check its terms for paid ads) or your own voice files. Captions use the script's exact words.
