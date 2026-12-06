@@ -85,8 +85,9 @@ def rich(s):
 
 
 def text_units(s):
+    """Width of `s` in em of a bold face: CJK full width, Latin capitals and digits wider than lower case, spaces count."""
     s = plain(s)
-    return sum(1.0 if is_cjk(c) else 0.55 for c in s if not c.isspace())
+    return sum(1.0 if is_cjk(c) else 0.3 if c.isspace() else 0.68 if (c.isupper() or c.isdigit()) else 0.58 for c in s)
 
 
 def type_width(s, px):
@@ -462,7 +463,7 @@ def _steps(spec, base, brand, work, T, by, cjk, accent):
         for i, x in enumerate(steps))
     kick = ""
     if h.get("kicker"):
-        kick = (f'<div id="hk" class="title" style="top:300px;font-size:{fit_size(h["kicker"], 92)}px;'
+        kick = (f'<div id="hk" class="title" style="top:300px;white-space:nowrap;font-size:{fit_size(h["kicker"], 92)}px;'
                 f'text-shadow:0 4px 20px rgba(0,0,0,.5);">{rich(h["kicker"])}</div>')
     if hbg:
         goods.append(
