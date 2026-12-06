@@ -104,7 +104,7 @@ def main():
     big = sp.get("title")
     first_end = round((spans[1][0] if len(spans) > 1 else total) - 0.05, 3)
     if big:                                                # the big title card, centre of the frame, over the first line
-        titles.append({"lines": big, "from": 0, "to": first_end, "y": round(1920 * 0.30), "font_size": sp.get("big_title_size", 150),
+        titles.append({"lines": big, "from": 0, "to": first_end, "y": round(1920 * (0.17 if sp.get("character") else 0.30)), "font_size": sp.get("big_title_size", 150),
                        "accent": sp.get("accent", "#FFD400"), "stroke": 8})
     for k, (ln, (a0, b0)) in enumerate(zip(sp["lines"], spans)):
         if big and k == 0:
@@ -115,8 +115,8 @@ def main():
                            "accent": sp.get("accent", "#FFD400"), "font_size": sp.get("title_size", 110)})
         if ln.get("card"):
             side = bool(sp.get("character"))                # with a character the card moves right to make room for it
-            c = {"file": P(ln["card"]), "from": round(max(0.0, a0 - 0.1), 3), "to": round(nxt - 0.05, 3), "x": 0.60 if side else 0.5,
-                 "y": 0.38 if side else 0.40, "width": 0.50 if side else 0.60, "max_height": 0.32 if side else 0.34, "tilt": (-3, 3)[k % 2], "enter": ("slide", "rise")[k % 2]}
+            c = {"file": P(ln["card"]), "from": round(max(0.0, a0 - 0.1), 3), "to": round(nxt - 0.05, 3), "x": 0.57 if side else 0.5,
+                 "y": 0.38 if side else 0.40, "width": 0.60 if side else 0.70, "max_height": 0.34, "tilt": (-3, 3)[k % 2], "enter": ("slide", "rise")[k % 2]}
             c.update({kk: v for kk, v in ln.items() if kk in ("x", "y", "width", "max_height", "tilt", "enter", "float", "behind")})
             cards.append(c)
     stem = os.path.splitext(sp.get("out", "explainer.mp4"))[0]
@@ -128,7 +128,7 @@ def main():
     lj, cj, pj = (os.path.join(d, f"{stem}_layout.json"), os.path.join(d, f"{stem}_captions.json"), os.path.join(d, f"{stem}_project.json"))
     json.dump(lay, open(lj, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(caps, open(cj, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    proj = {"out": f"{stem}.mp4", "size": [1080, 1920], "fps": fps, "fade": 0,
+    proj = {"out": f"{stem}.mp4", "size": [1080, 1920], "fps": fps, "fade": 0, "margin": 130,
             "shots": [{"src": f"{stem}_layout.mp4", "dur": total, "zoom": 0}],
             "voice": voice_items, "voice_dir": ".",
             "captions": {"file": os.path.basename(cj), "anim": "highlight", "y": round(1920 * 0.70), "stroke": 5, "accent": sp.get("accent", "#FFD400")}}
