@@ -8,23 +8,26 @@
 
 The assistant writes reel.json from the user's one sentence (see SKILL.md "Reels from one sentence"); this script does the
 rest. Formats: "mistake_fix" (hook, 1-3 mistake -> fix pairs on two phones, optional solution card) and "steps" (hook with
-the checklist, 3-6 numbered steps with progress dots, a media box, tags and a check stamp, optional recap card). Both end
-on the typed-comment end card with the logo. Text is plain; wrap a word in [brackets] to colour it with the brand accent.
+the checklist, 3-6 numbered steps with progress dots, a media box, tags and a check stamp, optional recap card), and
+"teach_points" (hook over footage, 2-5 numbered points lit one by one, optional bad -> good demo; see reel_teach.py). All
+end on the typed-comment end card with the logo. Text is plain; wrap a word in [brackets] to colour it with the brand accent.
 
 Voice is optional. "voice": {"provider": "minimax", "voice_id": "...", "speed": 1.0} uses the MiniMax speech API with the
-key in the MINIMAX_API_KEY environment variable (never printed or written anywhere). Without a voice the scenes are timed
-from the text length and the reel has no sound, so add music (a "music" file, or in the app at posting time).
+key saved by `scripts/keys.py` (or MINIMAX_API_KEY in the environment; never printed or written anywhere).
+"voice": {"provider": "files", "files": ["vo/1.wav", ...]} uses recordings you made yourself, one file per spoken line in
+the order `reel.py voice` lists them. Without a voice the scenes are timed from the text length and the reel has no sound, so add music (a "music" file, or in the app at posting time).
 
 Rendering needs HyperFrames (Node.js 22+, ffprobe, internet on the first run; see motion.py). The finished file is
 loudness-normalised to -14 LUFS / true peak -2 dB and checked against the IG delivery spec (scripts/check.py --spec ig).
 """
 import argparse, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import ffmpeg, info, find_npx, find_ffprobe
+from common import ffmpeg, info, find_npx, find_ffprobe, get_key
 from motion import HF_VERSION, _expose
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEMPLATES = {"mistake_fix": "reel_mistake_fix", "steps": "reel_steps"}
+TEMPLATES = {"mistake_fix": "reel_mistake_fix", "steps": "reel_steps", "teach_points": "reel_teach_points"}
+DEFAULT_VOICE = "Chinese (Mandarin)_Soft_Girl"
 SAFE = (120, 960, 288, 1248)          # IG safe band: x 120-960, y 288-1248
 ROTATION_WINDOW = 5                   # warn when a footage file was used in any of the last N reels
 X_SVG = '<svg viewBox="0 0 40 40"><path d="M11 11 L29 29 M29 11 L11 29" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/></svg>'
@@ -41,6 +44,7 @@ def load(spec_path):
     with open(spec_path, encoding="utf-8") as fh:
         spec = json.load(fh)
     base = os.path.dirname(os.path.abspath(spec_path))
+    spec["_base"] = base
     fmt = spec.get("format", "mistake_fix")
     if fmt not in TEMPLATES:
         sys.exit(f"format must be one of {list(TEMPLATES)}")
@@ -52,6 +56,8 @@ def load(spec_path):
         brand["_dir"] = os.path.dirname(bp)
     if fmt == "mistake_fix" and not 1 <= len(spec.get("mistakes") or []) <= 3:
         sys.exit("mistake_fix needs 1 to 3 entries in \"mistakes\"")
+    if fmt == "teach_points" and not 2 <= len(spec.get("points") or []) <= 5:
+        sys.exit("teach_points needs 2 to 5 entries in \"points\"")
     if fmt == "steps":
         st = spec.get("steps") or []
         if not 3 <= len(st) <= 6:
@@ -83,6 +89,14 @@ def text_units(s):
     return sum(1.0 if is_cjk(c) else 0.55 for c in s if not c.isspace())
 
 
+def type_width(s, px):
+    """Width in px of `s` typed at `px` (bold): CJK full width, Latin capitals and digits wider than lower case."""
+    w = 0.0
+    for c in plain(s):
+        w += 1.0 if is_cjk(c) else 0.74 if (c.isupper() or c.isdigit()) else 0.3 if c.isspace() else 0.6
+    return int(max(60, w * px + 8))
+
+
 def fit_size(s, max_px, width=840, lines=1):
     """Largest font size (px) that keeps `s` within `lines` lines of `width` px."""
     u = max(text_units(s), 1)
@@ -91,6 +105,9 @@ def fit_size(s, max_px, width=840, lines=1):
 
 def lines_of(spec):
     """Voice lines in order, each tagged with the beat it belongs to."""
+    if spec.get("format") == "teach_points":
+        from reel_teach import lines_teach
+        return lines_teach(spec)
     h = spec["hook"]
     if spec.get("format") == "steps":
         out = [("hook", h.get("line") or "，".join(plain(x) for x in (h.get("kicker"), h["title"]) if x))]
@@ -112,15 +129,23 @@ def lines_of(spec):
 
 # ---------- voice ----------
 
+TRIM = "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse"
+
+
+def base_dir_of(spec):
+    return spec.get("_base", ".")
+
+
 def minimax_tts(text, out_wav, voice_id, speed, lang_boost):
-    key = os.environ.get("MINIMAX_API_KEY", "").strip()
+    key = get_key("MINIMAX_API_KEY")
     if not key:
-        sys.exit("voice provider minimax needs MINIMAX_API_KEY in the environment (or drop \"voice\" for a silent reel)")
+        sys.exit("voice provider minimax needs a MiniMax key: run `python3 scripts/keys.py` yourself in a terminal and paste it there\n"
+                 "(or set MINIMAX_API_KEY, or drop \"voice\" for a silent reel)")
     body = {"model": "speech-2.6-hd", "text": text, "stream": False,
             "voice_setting": {"voice_id": voice_id, "speed": speed, "vol": 1, "pitch": 0},
             "audio_setting": {"sample_rate": 44100, "bitrate": 128000, "format": "mp3", "channel": 1},
             "language_boost": lang_boost}
-    host = os.environ.get("MINIMAX_API_HOST", "https://api.minimax.io")
+    host = get_key("MINIMAX_API_HOST") or "https://api.minimax.io"
     req = urllib.request.Request(host + "/v1/t2a_v2", data=json.dumps(body).encode(),
                                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
     try:
@@ -132,8 +157,7 @@ def minimax_tts(text, out_wav, voice_id, speed, lang_boost):
     mp3 = out_wav[:-4] + ".mp3"
     with open(mp3, "wb") as fh:
         fh.write(bytes.fromhex(r["data"]["audio"]))
-    trim = "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse"
-    subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", mp3, "-af", trim, "-ar", "48000", out_wav], check=True)
+    subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", mp3, "-af", TRIM, "-ar", "48000", out_wav], check=True)
     os.remove(mp3)
 
 
@@ -165,17 +189,30 @@ def make_voice(spec, work):
     out = []
     vdir = os.path.join(work, "assets", "vo")
     os.makedirs(vdir, exist_ok=True)
-    for i, (beat, text) in enumerate(lines_of(spec), 1):
-        if v:
+    lines = lines_of(spec)
+    if v and v.get("provider") == "files" and len(v.get("files") or []) != len(lines):
+        sys.exit(f"voice \"files\" needs one recording per spoken line ({len(lines)}), in this order:\n" +
+                 "\n".join(f"  {i}. {t}" for i, (_, t) in enumerate(lines, 1)))
+    for i, (beat, text) in enumerate(lines, 1):
+        if v and v.get("provider") == "files":
+            src = os.path.join(base_dir_of(spec), v["files"][i - 1])
+            if not os.path.exists(src):
+                sys.exit(f"voice file not found: {v['files'][i - 1]}")
+            wav = os.path.join(vdir, f"l{i}.wav")
+            subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-af", TRIM, "-ar", "48000", "-ac", "1", wav], check=True)
+            if v.get("pause") is not None:
+                compress_pauses(wav, float(v["pause"]))
+            out.append((beat, text, wav, info(wav)["duration"]))
+        elif v:
             if v.get("provider", "minimax") != "minimax":
-                sys.exit("voice provider must be \"minimax\" (or leave voice out)")
+                sys.exit("voice provider must be \"minimax\" or \"files\" (or leave voice out)")
             wav = os.path.join(vdir, f"l{i}.wav")
             pause = v.get("pause", 0.17)              # longest pause kept inside a line, in seconds; null keeps the TTS pauses
             sig = hashlib.sha1(json.dumps([text, v, pause], ensure_ascii=False).encode()).hexdigest()[:12]
             stamp = wav + ".sig"
             if not (os.path.exists(wav) and os.path.exists(stamp) and open(stamp).read() == sig):
                 boost = {"zh": "Chinese", "en": "English", "ms": "Malay"}.get(lang, "auto")
-                minimax_tts(text, wav, v.get("voice_id", "Chinese (Mandarin)_Warm_Bestie"), float(v.get("speed", 1.0)), boost)
+                minimax_tts(text, wav, v.get("voice_id", DEFAULT_VOICE), float(v.get("speed", 1.0)), boost)
                 if pause is not None:
                     compress_pauses(wav, float(pause))
                 with open(stamp, "w") as fh:
@@ -542,6 +579,9 @@ FORMATS = {"mistake_fix": _mistake_fix, "steps": _steps}
 
 
 def build_page(spec, base, brand, work, voice):
+    if spec.get("format") == "teach_points":
+        from reel_teach import build_teach
+        return build_teach(spec, base, brand, work, voice)
     T, total = timeline(voice, spec)
     by = {x["beat"]: x for x in T}
     cjk = spec.get("lang", "zh") == "zh"
@@ -558,7 +598,7 @@ def build_page(spec, base, brand, work, voice):
     c = spec["cta"]
     s = round(by["cta"]["start"] - 0.15, 2)
     kw = c.get("keyword", "")
-    kw_w = int(max(60, text_units(kw) * 46 * 1.05))
+    kw_w = type_width(kw, 46)
     logo = f'<img id="celogo" src="{logo_rel}" alt="" style="position:absolute;left:240px;top:850px;width:600px;height:200px;object-fit:contain;" />' if logo_rel else ""
     scenes.append(f'''      <div id="sce" class="scene clip" data-start="{s:.2f}" data-duration="{total - s:.2f}" data-track-index="0" data-track-kind="graphics">
         <div id="cet" class="title" style="top:300px;font-size:{fit_size(c["title"], 120)}px;">{rich(c["title"])}</div>
@@ -717,11 +757,18 @@ def cover_plan(spec):
         lines = c["title"].split("|")
     elif fmt == "steps":
         lines = [h["kicker"], h["title"]] if h.get("kicker") else [h["title"]]
+    elif fmt == "teach_points":
+        lines = [h["title"]] + ([h["title2"]] if h.get("title2") else [])
     else:
         lines = [h["title"]] + ([h["sub"]] if h.get("sub") else [])
     if fmt == "steps":
         media_src = next(((x["media"], x.get("media_start", 0)) for x in spec["steps"] if x.get("media")), (h.get("media"), 0))
         chips = [x["title"] for x in spec["steps"]]
+    elif fmt == "teach_points":
+        demo = spec.get("demo") or {}
+        m = (demo.get("good") or {}).get("media") or h.get("media")
+        media_src = (media_file(m), m.get("start", 0) if isinstance(m, dict) else 0)
+        chips = [x["title"] for x in spec["points"]]
     else:
         m1 = spec["mistakes"][0]
         media_src = (m1.get("good"), m1.get("good_start", 0)) if m1.get("good") else (h.get("media"), 0)
@@ -815,11 +862,19 @@ def fingerprint(path):
     return hsh.hexdigest()[:16]
 
 
+def media_file(m):
+    """A media entry is a path, or {"file": path, "start": s, "speed": x}."""
+    return m.get("file") if isinstance(m, dict) else m
+
+
 def footage(spec, base):
     files = [spec["hook"].get("media"), (spec.get("solution") or {}).get("media")]
     for m in spec.get("mistakes") or []:
         files += [m.get("bad"), m.get("good")]
     files += [x.get("media") for x in spec.get("steps") or []]
+    demo = spec.get("demo") or {}
+    files += [(demo.get("bad") or {}).get("media"), (demo.get("good") or {}).get("media")]
+    files = [media_file(f) for f in files]
     return [f for f in files if f and os.path.exists(os.path.join(base, f))]
 
 
@@ -874,7 +929,7 @@ def cmd_build(spec_path):
 def cmd_make(spec_path):
     spec, base, brand, name, out, work, total, voice = cmd_build(spec_path)
     T = json.load(open(os.path.join(work, "timing.json"), encoding="utf-8"))["lines"]
-    first_fix = next(x["start"] for x in T if x["beat"] in ("m1fix", "step1"))
+    first_fix = next((x["start"] for x in T if x["beat"] in ("m1fix", "step1", "good")), 1.0)
     if not 15 <= total <= 35:
         print(f"WARN  length {total}s is outside 15-35 s for a Reel: shorten or add lines")
     raw = os.path.join(work, "raw.mp4")

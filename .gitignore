@@ -13,3 +13,4 @@ rules/my-preferences.md
 .pip-install.log
 examples/reel_example/reel_history.json
 examples/reel_steps_example/reel_history.json
+examples/teach_example/reel_history.json

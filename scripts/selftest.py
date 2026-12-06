@@ -287,7 +287,7 @@ checks += [("reel agent (steps): builds hook checklist, 4 step scenes, progress 
 # poster cover: both examples build a cover page with the title, framed media, keyword pill and logo inside the 3:4 grid
 from reel import load as reel_load, build_cover
 cov_ok = []
-for ex, need_chips in (("reel_example", False), ("reel_steps_example", True)):
+for ex, need_chips in (("reel_example", False), ("reel_steps_example", True), ("teach_example", True)):
     cs, cb, cbr = reel_load(os.path.join(root, "examples", ex, "reel.json"))
     cdir = os.path.join(td, "cover_" + ex)
     try:
@@ -301,8 +301,25 @@ for ex, need_chips in (("reel_example", False), ("reel_steps_example", True)):
 from common import ffprobe_ok
 fake = os.path.join(td, "ffprobe_fake.py")
 open(fake, "w").write("#!/bin/sh\necho not ffprobe\n"); os.chmod(fake, 0o755)
-checks += [("poster cover: mistake_fix and steps covers build title, media card, chips (steps), keyword pill and logo inside the 3:4 grid", all(cov_ok)),
+checks += [("poster cover: mistake_fix, steps and teach_points covers build title, media card, chips (steps, points), keyword pill and logo inside the 3:4 grid", all(cov_ok)),
            ("HyperFrames setup: a fake ffprobe is refused", not ffprobe_ok(fake))]
+
+# teaching reel: 4 points + demo + end card, silent, timed by text; every text box inside the IG safe band
+ts = os.path.join(root, "examples", "teach_example", "reel.json")
+tp = os.path.join(root, "examples", "out", "teach_example_project")
+shutil.rmtree(tp, ignore_errors=True)
+tb = subprocess.run([sys.executable, os.path.join(here, "reel.py"), "build", ts], capture_output=True, text=True, encoding="utf-8", errors="replace")
+tpage = open(os.path.join(tp, "index.html"), encoding="utf-8").read() if tb.returncode == 0 else ""
+ttime = json.load(open(os.path.join(tp, "timing.json"), encoding="utf-8")) if tb.returncode == 0 else {"total": 0, "lines": []}
+tops = [int(t) for t in re.findall(r'class="(?:title|kick|prow|act|badge)[^"]*"[^>]*?top:(\d+)px', tpage)]
+checks += [("teach reel: example builds hook, 4 points, bad and good demo, end card",
+            tb.returncode == 0 and all(f'id="{i}"' in tpage for i in ("s1", "s2", "s3", "s4", "s5", "pr3")) and "{{" not in tpage),
+           ("teach reel: 11 lines in order, 15-35 s, text boxes start inside the safe band (y 288-1248)",
+            len(ttime["lines"]) == 11 and [x["start"] for x in ttime["lines"]] == sorted(x["start"] for x in ttime["lines"])
+            and 15 <= ttime["total"] <= 35 and bool(tops) and min(tops) >= 288 and max(tops) <= 1180)]
+kp = subprocess.run([sys.executable, os.path.join(here, "keys.py"), "set", "minimax"], input="not-a-key\n", capture_output=True,
+                    text=True, encoding="utf-8", errors="replace")
+checks += [("keys: a key cannot be piped in by a program (only typed in a real terminal)", kp.returncode != 0 and "terminal" in kp.stderr)]
 
 have_whisper = bool(importlib.util.find_spec("faster_whisper"))
 if have_whisper:            # installed by default: at least make sure it loads on this computer

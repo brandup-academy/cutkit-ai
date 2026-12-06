@@ -111,3 +111,31 @@ def find_ffprobe():
         if p and os.path.exists(p) and ffprobe_ok(p):
             return p
     return None
+
+# ---------- API keys (MiniMax voice, WaveSpeed presenter) ----------
+# A key is read from the environment first, then from the file that `scripts/keys.py` writes when the user pastes a key
+# into their own terminal. Keys are never printed, logged or written anywhere else.
+
+def keys_file():
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "cutkit", "keys.env")
+
+def read_keys_file(path=None):
+    path = path or keys_file()
+    out = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+def get_key(name):
+    """The value of NAME (e.g. MINIMAX_API_KEY) from the environment or the keys file; '' when not set."""
+    v = os.environ.get(name, "").strip()
+    return v or read_keys_file().get(name, "")

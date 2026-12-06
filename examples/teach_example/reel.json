@@ -1,0 +1,25 @@
+{
+  "format": "teach_points",
+  "brand": "../reel_example/brand.json",
+  "lang": "zh",
+  "hook": {"title": "Reels 没人看？", "title2": "[先查这 4 点]", "media": "../demo_assets/clip_c.mp4", "media_label": "示范画面",
+           "then": "发之前", "then2": "检查这 [4] 件事",
+           "line": ["你的 Reels 没人看？", "发之前，先检查这四件事。"]},
+  "kicker": "发 Reels 前 · 4 个检查",
+  "points": [
+    {"title": "第 1 秒有钩子", "sub": "大字标题加动作", "icon": "eye", "line": "第一，第一秒就要有钩子。"},
+    {"title": "字幕在安全区", "sub": "别被按钮和文案挡住", "icon": "text", "line": "第二，字幕放在安全区。"},
+    {"title": "声音够清楚", "sub": "响度统一，不忽大忽小", "icon": "mic", "line": "第三，声音要清楚。"},
+    {"title": "结尾有行动", "sub": "告诉观众下一步做什么", "icon": "check", "line": "第四，结尾告诉观众下一步。"}
+  ],
+  "demo": {
+    "bad": {"title": "开头 [3 秒] 没重点", "media": "../demo_assets/clip_c.mp4", "tags": ["没标题", "没动作", "没字幕"],
+            "flags": ["0:00–0:03 没钩子"], "caption": "观众 [一秒] 就划走了",
+            "line": ["看这个开头，三秒都没有重点。", "观众一秒就划走了。"]},
+    "good": {"title": "第 1 秒", "title2": "就放大字标题", "media": "../demo_assets/clip_a.mp4", "label": "✓ 改之后",
+             "note": "标题 + 动作 = 钩子", "caption": "观众会 [停下来看]",
+             "line": ["改法：第一秒就放大字标题。", "观众就会停下来看。"]}
+  },
+  "cta": {"title": "留言[「剪片」]", "sub": "检查清单私讯发你", "keyword": "剪片", "line": "留言剪片，检查清单私讯发你。"},
+  "out": "../out/teach_example.mp4"
+}

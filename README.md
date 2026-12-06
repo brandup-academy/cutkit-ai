@@ -236,6 +236,10 @@ python3 scripts/reel.py build examples/reel_example/reel.json   # write the anim
 python3 scripts/reel.py make  examples/reel_example/reel.json   # render, loudness, IG check, cover
 ```
 
+**Your own API keys, set once:** run `python3 scripts/keys.py` yourself in a terminal and paste your MiniMax key (or WaveSpeed) when asked. The key is hidden while you paste, tested with a free call, and saved in `~/.config/cutkit/keys.env`, readable only by you. Your AI assistant can only run `keys.py status`, which says set or not set; it never sees the key. No key? Reels still work: silent with music, or with your own recordings (`"voice": {"provider": "files", ...}`).
+
+**Teaching reel, "4 points + CTA"** (`"format": "teach_points"`, see `examples/teach_example/reel.json`): a hook over footage, 2-5 numbered points lit one by one with the voice, an optional bad → good demo with struck-through tags, and the typed-comment end card.
+
 The first format is **mistake → fix**: a hook, up to three mistakes shown on two phones (before with a red ✕, after with a green ✓), an optional solution card and an end card with a typed comment keyword and your logo. Colours, logo and font come from your brand kit. The second format is **steps**: a hook that lists 3-6 steps, then one scene per step with progress dots, a media box, tags and a check stamp, an optional "save this" recap card and the same end card (`examples/reel_steps_example/reel.json`). It warns when the same footage was used in one of your last five reels. Every Reel also gets a designed poster cover from the same spec (two-line title, framed picture with a check stamp, step chips, comment-keyword pill, logo), kept inside the 3:4 area Instagram shows on your profile grid. Rendering needs Node.js 22+ and ffprobe; the installer sets them up (`python3 scripts/setup_video.py --install`: the official Node.js build into your own folder, FFmpeg through Homebrew or winget) and HyperFrames downloads a headless Chrome on first use.
 
 ### Music and sound design
