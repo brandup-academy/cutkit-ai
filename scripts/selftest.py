@@ -221,6 +221,28 @@ checks += [("reelcheck: scores hook, text and pacing and leaves room for 3 hooks
             rc.returncode == 0 and "pacing" in rc.stdout and "Three new hooks" in open(os.path.join(td, "rc.md"), encoding="utf-8").read())]
 ce = py("cover.py", out, "--look", "editorial", "--kicker", "NEW", "--title", "COLD BREW", "--sub", "Every morning", "--at", "5", "--out", os.path.join(td, "ed.jpg"))
 checks += [("cover: editorial look written inside the grid crop", ce.returncode == 0 and os.path.exists(os.path.join(td, "ed.jpg")) and "WARN" not in ce.stdout)]
+# music and sound design: library scan, licence filter, sound-effect plan, no-music version
+ml = os.path.join(td, "musiclib"); os.makedirs(os.path.join(ml, "sfx"), exist_ok=True)
+for nm in ("upbeat_bed", "trend_sound"):
+    run(["-f", "lavfi", "-i", "sine=f=180:d=20", "-af", "volume='if(lt(mod(t,0.5),0.06),1,0.02)':eval=frame", os.path.join(ml, nm + ".wav")])
+run(["-f", "lavfi", "-i", "sine=f=700:d=0.2", os.path.join(ml, "sfx", "whoosh.wav")])
+ms = py("music.py", "scan", ml, "--license", "commercial")
+lib = json.load(open(os.path.join(ml, "music_library.json"))) if ms.returncode == 0 else {"tracks": []}
+checks += [("music: library scan measures tempo (120 bpm test track)", len(lib["tracks"]) == 2 and all(112 <= t["bpm"] <= 128 for t in lib["tracks"]))]
+for t in lib["tracks"]:
+    t["license"] = "social" if t["file"].startswith("trend") else "commercial"
+json.dump(lib, open(os.path.join(ml, "music_library.json"), "w"))
+mg = py("music.py", "suggest", out, "--library", ml, "--mood", "upbeat", "--use", "ad")
+checks += [("music: suggests the licensed track and never the social-only one",
+            mg.returncode == 0 and '"music"' in mg.stdout and "upbeat_bed.wav" in mg.stdout.split("add to the project")[-1] and "skip  trend_sound.wav" in mg.stdout)]
+from build import load as _load_pj
+mp = _load_pj(os.path.join(root, "examples", "demo_project.json")); mp["sfx_dir"] = os.path.join(ml, "sfx"); mp.pop("cues", None)
+json.dump(mp, open(os.path.join(ml, "p.json"), "w"))
+mx = py("music.py", "sfx", os.path.join(ml, "p.json"), "--write"); mn = py("music.py", "strip", os.path.join(ml, "p.json"))
+mxj = json.load(open(os.path.join(ml, "p_sfx.json"))) if os.path.exists(os.path.join(ml, "p_sfx.json")) else {}
+mnj = json.load(open(os.path.join(ml, "p_nomusic.json"))) if os.path.exists(os.path.join(ml, "p_nomusic.json")) else {"music": 1}
+checks += [("music: a whoosh is planned on each cut and the original project is kept", len([c for c in mxj.get("cues", []) if c["file"] == "whoosh.wav"]) == 2),
+           ("music: the no-music version drops only the music", "music" not in mnj and mnj.get("out", "").endswith("_nomusic.mp4"))]
 shutil.rmtree(td, ignore_errors=True)
 def speech_model_ready():   # the test never downloads the 0.5 GB speech model by itself
     try:

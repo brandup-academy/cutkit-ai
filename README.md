@@ -226,3 +226,6 @@ The Academy is online only. Its course is the **AI Video & Short Drama Mastercla
 *Learn AI. Create better content. Grow your brand.*
 
 MIT License © 2026 BrandUp One Sdn Bhd
+
+### Music and sound design
+`scripts/music.py` picks background music from your own library by tempo, energy, mood and licence, plans sound effects on cuts and cards, and makes a no-music version for posts where you add a trending sound inside the app. Tracks are tagged `commercial`, `social` or `unknown`; only `commercial` tracks are ever put into a file. It does not download music or know what is trending.

@@ -207,3 +207,6 @@ CutKit 用 Claude Code 开发，使用的模型是 Claude Opus 5.5 和 Claude Fa
 *Learn AI. Create better content. Grow your brand.*
 
 MIT 许可证 © 2026 BrandUp One Sdn Bhd
+
+### 音乐与音效设计
+`scripts/music.py` 按节奏、能量、情绪和授权，从你自己的音乐库里挑背景音乐；在切点和字卡上规划音效；还能输出不带音乐的版本，方便在 App 里加热门音乐。每首歌标记为 `commercial`（可商用）、`social`（只能在平台内使用）或 `unknown`（未确认）；只有 `commercial` 会被放进视频文件。它不会下载音乐，也不知道当前什么音乐在流行。
