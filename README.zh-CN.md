@@ -207,3 +207,7 @@ CutKit 用 Claude Code 开发，使用的模型是 Claude Opus 5.5 和 Claude Fa
 *Learn AI. Create better content. Grow your brand.*
 
 MIT 许可证 © 2026 BrandUp One Sdn Bhd
+
+### 关键词标题版式与无露脸讲解视频
+- `scripts/layout.py layout.json`：顶部大标题（关键词高亮）、可选抠好的人物或角色（透明 PNG、带透明通道的视频或绿幕），以及浮动的截图卡片；超出安全区会提示。
+- `scripts/explainer.py script.json`：一份脚本直接生成带字幕的 1080x1920 无露脸视频。配音可用 macOS `say`、免费的 `edge-tts`（非官方接口，用于付费广告前请确认条款）或你自己的音频文件。字幕用脚本原文，不会听错。

@@ -66,7 +66,7 @@ def score(video, project=None, lang=None, model="small"):
     # pacing
     per10 = len(cs) / dur * 10 if dur else 0
     pacing = 10 if 2 <= per10 <= 6 else 6 if 1 <= per10 < 2 or 6 < per10 <= 8 else 3
-    notes["pacing"].append(f"{per10:.1f} cuts per 10 s ({len(cs)} in {dur:.0f} s)")
+    notes["pacing"].append(f"{per10:.1f} cuts per 10 s ({len(cs)} in {dur:.0f} s; hard cuts only: cards sliding in and title changes are not counted)")
     for a, d in freezes(video, 1.0):
         if a + d < dur - 0.5:
             pacing -= 2; notes["pacing"].append(f"frozen {d:.1f}s at {a:.1f}s")
