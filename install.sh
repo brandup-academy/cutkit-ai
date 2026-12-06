@@ -11,6 +11,9 @@
 #   CUTKIT_SUBTITLES=0           leave out automatic subtitles and the voice check (faster-whisper; its speech model,
 #                                about 0.5 GB, downloads the first time subtitles are used, not during install)
 #   CUTKIT_ZIP=1                 download a zip even if git is installed;  CUTKIT_SKIP_TEST=1  skip the self-test
+#   CUTKIT_VIDEO=0               skip the HyperFrames setup (Reels, poster covers, motion titles). By default it runs
+#                                scripts/setup_video.py --install: Node.js 22 from nodejs.org into ~/.cutkit/node if there
+#                                is none, ffprobe through Homebrew if it is there, and HyperFrames itself
 # Running it again updates CutKit (git or zip install); your rules/my-preferences.md is never touched.
 set -e
 REPO="https://github.com/brandup-academy/cutkit-ai"
@@ -116,6 +119,12 @@ for agent in $AGENTS; do
   say "CutKit is installed for $name in $DEST"
 done
 
+VIDEO="skipped"
+if [ "${CUTKIT_VIDEO:-1}" != "0" ]; then
+  say "Setting up HyperFrames for Reels, poster covers and motion titles..."
+  if "${PIP_PY:-$PY}" "$FIRST/scripts/setup_video.py" --install; then VIDEO="yes"; else VIDEO="partial"; fi
+fi
+
 subs_note() {
   case "$SUBS" in
     yes)    say "Automatic subtitles are installed (Whisper speech recognition, through faster-whisper). The speech model, about 0.5 GB, downloads the first time you ask for subtitles." ;;
@@ -132,4 +141,5 @@ fi
 say ""
 say "CutKit is ready for $NAMES."
 subs_note
+[ "$VIDEO" != "partial" ] || say "Reels and poster covers still need the step shown above (see the HyperFrames lines). Everything else works now."
 say "Open a new chat (in Codex, type \$cutkit-ai first) and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee."

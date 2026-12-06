@@ -10,6 +10,9 @@
 #   $env:CUTKIT_SUBTITLES = "0"                leave out automatic subtitles and the voice check (faster-whisper; its speech
 #                                              model, about 0.5 GB, downloads the first time subtitles are used, not during install)
 #   $env:CUTKIT_ZIP = "1"                      download a zip even if git is installed;  $env:CUTKIT_SKIP_TEST = "1"  skip the self-test
+#   $env:CUTKIT_VIDEO = "0"                    skip the HyperFrames setup (Reels, poster covers, motion titles). By default it runs
+#                                              scripts\setup_video.py --install: Node.js 22 from nodejs.org into
+#                                              %LOCALAPPDATA%\cutkit\node if there is none, FFmpeg through winget, and HyperFrames
 # Running it again updates CutKit (git or zip install); your rules\my-preferences.md is never touched.
 # Problems stop the installer with a red message; they never close the PowerShell window.
 & {
@@ -121,6 +124,16 @@
         }
     }
 
+    $VideoNote = $null
+    if ($env:CUTKIT_VIDEO -ne "0") {
+        Write-Host "Setting up HyperFrames for Reels, poster covers and motion titles..."
+        try {
+            $ErrorActionPreference = "Continue"
+            & $PyExe @PyPre (Join-Path $First "scripts\setup_video.py") --install
+            if ($LASTEXITCODE -ne 0) { $VideoNote = "Reels and poster covers still need the step shown above (see the HyperFrames lines). Everything else works now." }
+        } catch { $VideoNote = "The HyperFrames setup did not finish: $_" } finally { $ErrorActionPreference = "Stop"; $global:LASTEXITCODE = 0 }
+    }
+
     if ($env:CUTKIT_SKIP_TEST -eq "1") { if ($SubsNote) { Write-Host $SubsNote }; Write-Host "Self-test skipped."; return }
     Write-Host "Running the self-test (about two minutes)..."
     & $PyExe @PyPre (Join-Path $First "scripts\selftest.py")
@@ -128,5 +141,6 @@
     Write-Host ""
     Write-Host ("CutKit is ready for " + ($Names -join " and ") + ".")
     if ($SubsNote) { Write-Host $SubsNote }
+    if ($VideoNote) { Write-Host $VideoNote }
     Write-Host 'Open a new chat (in Codex, type $cutkit-ai first) and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee.'
 }

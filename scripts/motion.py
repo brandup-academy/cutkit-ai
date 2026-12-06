@@ -122,9 +122,10 @@ def render_title_python(out, title, kicker="", subtitle="", size="9:16", dur=3.0
 
 def render_title_hyperframes(out, title, kicker="", subtitle="", size="9:16", dur=3.0, accent="#B0F03E", bg="#0A0B0D", ink="#FFFFFF",
                              font="Inter, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif", template="brand_title"):
-    npx = shutil.which("npx")                                          # npx.cmd on Windows
+    from common import find_npx, find_ffprobe
+    npx, node_dir = find_npx()                                         # npx.cmd on Windows; or CutKit's own Node.js
     if not npx:
-        sys.exit("motion titles need Node.js 22+ (npx not found). Install from https://nodejs.org")
+        sys.exit("motion titles need Node.js 22+ for HyperFrames. Run:  python3 scripts/setup_video.py --install")
     if size not in SIZES:
         sys.exit(f"--size must be one of {list(SIZES)}")
     W, H, res = SIZES[size]
@@ -154,12 +155,11 @@ def render_title_hyperframes(out, title, kicker="", subtitle="", size="9:16", du
         ff = ffmpeg()
         bin_dir = tempfile.mkdtemp(prefix="motion_bin_")                 # outside the project folder
         _expose(ff, bin_dir, "ffmpeg")                                  # HyperFrames looks for ffmpeg and ffprobe on PATH
-        probe = os.environ.get("FFPROBE") or shutil.which("ffprobe")
+        probe = find_ffprobe()
         if not probe:
-            sys.exit("motion titles need ffprobe, which comes with a full FFmpeg install (macOS: `brew install ffmpeg`, "
-                     "Windows: `winget install ffmpeg`), or set FFPROBE=/path/to/ffprobe")
+            sys.exit("motion titles need ffprobe (part of a full FFmpeg install). Run:  python3 scripts/setup_video.py --install")
         _expose(probe, bin_dir, "ffprobe")
-        env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
+        env["PATH"] = os.pathsep.join([bin_dir] + ([node_dir] if node_dir else []) + [env.get("PATH", "")])
         out_abs = os.path.abspath(out)
         r = subprocess.run([npx, "--yes", f"hyperframes@{HF_VERSION}", "render", "-o", out_abs, "--fps", "30", "--quality", "high", "--quiet"],
                            cwd=tmp, env=env, capture_output=True, text=True)

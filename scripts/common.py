@@ -72,3 +72,42 @@ def find_font(cjk=False):
         if os.path.exists(p):
             return p
     return None
+
+
+# ---------- HyperFrames tools: Node.js (npx) and ffprobe ----------
+
+def local_node_dir():
+    """Where setup_video.py puts its own Node.js (official nodejs.org build) when the computer has none."""
+    if os.name == "nt":
+        return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "cutkit", "node")
+    return os.path.join(os.path.expanduser("~"), ".cutkit", "node")
+
+
+def find_npx():
+    """npx on PATH, else the one in CutKit's own Node.js folder. Returns (npx path or None, folder to put on PATH or None)."""
+    npx = shutil.which("npx")
+    if npx:
+        return npx, None
+    d = local_node_dir()
+    cand = os.path.join(d, "npx.cmd") if os.name == "nt" else os.path.join(d, "bin", "npx")
+    if os.path.exists(cand):
+        return cand, os.path.dirname(cand)
+    return None, None
+
+
+def ffprobe_ok(path):
+    """True when `path` is a real ffprobe (HyperFrames asks it for JSON; stand-ins that only wrap ffmpeg fail this)."""
+    try:
+        r = subprocess.run([path, "-hide_banner", "-v", "error", "-print_format", "json", "-show_program_version"],
+                           capture_output=True, text=True, timeout=20)
+        return r.returncode == 0 and '"program_version"' in r.stdout
+    except Exception:
+        return False
+
+
+def find_ffprobe():
+    """FFPROBE from the environment, else ffprobe on PATH, else the usual Homebrew folders; only a working one counts."""
+    for p in (os.environ.get("FFPROBE"), shutil.which("ffprobe"), "/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe"):
+        if p and os.path.exists(p) and ffprobe_ok(p):
+            return p
+    return None

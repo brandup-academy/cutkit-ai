@@ -20,7 +20,7 @@ loudness-normalised to -14 LUFS / true peak -2 dB and checked against the IG del
 """
 import argparse, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import ffmpeg, info
+from common import ffmpeg, info, find_npx, find_ffprobe
 from motion import HF_VERSION, _expose
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -549,23 +549,7 @@ def build_page(spec, base, brand, work, voice):
     fmt = spec.get("format", "mistake_fix")
     page = open(os.path.join(ROOT, "motion", TEMPLATES[fmt], "index.html"), encoding="utf-8").read()
 
-    font_face, font, font_link = "", DEFAULT_FONT, GOOGLE_FONT
-    ff = brand.get("cjk_font") if cjk else brand.get("font")
-    ff = ff or brand.get("font")
-    if ff and os.path.exists(os.path.join(brand.get("_dir", base), ff)):
-        dst = os.path.join(work, "assets", "fonts", os.path.basename(ff))
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(os.path.join(brand.get("_dir", base), ff), dst)
-        font_face = f'      @font-face {{ font-family: "BrandFont"; src: url("assets/fonts/{os.path.basename(ff)}"); font-weight: 100 900; }}'
-        font, font_link = '"BrandFont", sans-serif', ""
-
-    logo_rel = None
-    if brand.get("logo"):
-        lp = os.path.join(brand.get("_dir", base), brand["logo"])
-        if os.path.exists(lp):
-            logo_rel = "assets/img/logo" + os.path.splitext(lp)[1].lower()
-            os.makedirs(os.path.join(work, "assets", "img"), exist_ok=True)
-            shutil.copy2(lp, os.path.join(work, logo_rel))
+    font_face, font, font_link, logo_rel = brand_assets(brand, base, work, cjk)
 
     scenes, goods, js, ticks = FORMATS[fmt](spec, base, brand, work, T, by, cjk, accent)
     caps = []
@@ -645,17 +629,17 @@ def tint(h, f):
 # ---------- render, loudness, check ----------
 
 def hf_env():
-    npx = shutil.which("npx")
+    npx, node_dir = find_npx()
     if not npx:
-        sys.exit("Reels need Node.js 22+ for HyperFrames (npx not found). Install from https://nodejs.org")
-    probe = os.environ.get("FFPROBE") or shutil.which("ffprobe")
+        sys.exit("Reels need Node.js 22+ for HyperFrames. Run:  python3 scripts/setup_video.py --install")
+    probe = find_ffprobe()
     if not probe:
-        sys.exit("Reels need ffprobe (comes with a full FFmpeg install), or set FFPROBE=/path/to/ffprobe")
+        sys.exit("Reels need ffprobe (part of a full FFmpeg install). Run:  python3 scripts/setup_video.py --install")
     bin_dir = tempfile.mkdtemp(prefix="reel_bin_")
     _expose(ffmpeg(), bin_dir, "ffmpeg")
     _expose(probe, bin_dir, "ffprobe")
     env = dict(os.environ)
-    env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
+    env["PATH"] = os.pathsep.join([bin_dir] + ([node_dir] if node_dir else []) + [env.get("PATH", "")])
     return npx, env, bin_dir
 
 
@@ -697,6 +681,129 @@ def ig_check(out):
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     print(r.stdout.strip())
     return r.returncode == 0
+
+
+# ---------- poster cover (HyperFrames, one frame) ----------
+
+GRID = (240, 1680)       # Instagram's profile grid shows the middle 3:4 of a 9:16 cover: y 240-1680
+
+
+def brand_assets(brand, base, work, cjk):
+    """Copy the brand font and logo into a project; returns (font_face css, font family, font link, logo path or None)."""
+    font_face, font, font_link = "", DEFAULT_FONT, GOOGLE_FONT
+    ff = (brand.get("cjk_font") if cjk else brand.get("font")) or brand.get("font")
+    if ff and os.path.exists(os.path.join(brand.get("_dir", base), ff)):
+        dst = os.path.join(work, "assets", "fonts", os.path.basename(ff))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(os.path.join(brand.get("_dir", base), ff), dst)
+        font_face = f'      @font-face {{ font-family: "BrandFont"; src: url("assets/fonts/{os.path.basename(ff)}"); font-weight: 100 900; }}'
+        font, font_link = '"BrandFont", sans-serif', ""
+    logo_rel = None
+    if brand.get("logo"):
+        lp = os.path.join(brand.get("_dir", base), brand["logo"])
+        if os.path.exists(lp):
+            logo_rel = "assets/img/logo" + os.path.splitext(lp)[1].lower()
+            os.makedirs(os.path.join(work, "assets", "img"), exist_ok=True)
+            shutil.copy2(lp, os.path.join(work, logo_rel))
+    return font_face, font, font_link, logo_rel
+
+
+def cover_plan(spec):
+    """What goes on the poster cover, taken from the reel spec; "cover" keys override each part."""
+    c = spec.get("cover") if isinstance(spec.get("cover"), dict) else {}
+    h, fmt = spec["hook"], spec.get("format", "mistake_fix")
+    cjk = spec.get("lang", "zh") == "zh"
+    if c.get("title"):
+        lines = c["title"].split("|")
+    elif fmt == "steps":
+        lines = [h["kicker"], h["title"]] if h.get("kicker") else [h["title"]]
+    else:
+        lines = [h["title"]] + ([h["sub"]] if h.get("sub") else [])
+    if fmt == "steps":
+        media_src = next(((x["media"], x.get("media_start", 0)) for x in spec["steps"] if x.get("media")), (h.get("media"), 0))
+        chips = [x["title"] for x in spec["steps"]]
+    else:
+        m1 = spec["mistakes"][0]
+        media_src = (m1.get("good"), m1.get("good_start", 0)) if m1.get("good") else (h.get("media"), 0)
+        chips = []
+    if c.get("media"):
+        media_src = (c["media"], c.get("media_start", 0))
+    chips = c.get("chips", chips) or []
+    kw = spec["cta"].get("keyword", "")
+    pill = c.get("pill") or ((f"留言「{kw}」" if cjk else f"Comment {kw}") if kw else "")
+    return {"kicker": c.get("kicker", ""), "lines": lines[:2], "media": media_src, "chips": chips[:6], "pill": pill}
+
+
+def build_cover(spec, base, brand, work):
+    """Write the poster-cover HyperFrames project (kicker, two-line title, framed media with a check stamp, chips, keyword
+    pill, logo), everything kept inside the 3:4 grid area. Returns the project folder."""
+    cjk = spec.get("lang", "zh") == "zh"
+    os.makedirs(work, exist_ok=True)
+    plan = cover_plan(spec)
+    font_face, font, font_link, logo_rel = brand_assets(brand, base, work, cjk)
+    src, at = plan["media"]
+    img = still(src, base, work, "cover_media", at=float(at) + 1.0) if src else None
+
+    k_fs = fit_size(plan["kicker"], 46, 900) if plan["kicker"] else 0
+    l1 = plan["lines"][0]
+    l2 = plan["lines"][1] if len(plan["lines"]) > 1 else ""
+    l1_fs = fit_size(l1, 132 if l2 else 150, 900)
+    l2_fs = fit_size(l2, 158, 900) if l2 else 0
+    n = len(plan["chips"])
+    chip_fs = 0
+    if n:
+        units = sum(text_units(x) for x in plan["chips"])
+        chip_fs = int(max(26, min(40, (960 - n * 86 - (n - 1) * 14) / max(units + n, 1))))
+    # stack top to bottom; the media card takes whatever height is left, between 420 and 600 px
+    fixed = ((k_fs + 24) if k_fs else 0) + int(l1_fs * 1.12) + 20 + ((int(l2_fs * 1.12) + 40) if l2 else 24) \
+        + (110 if n else 0) + (130 if plan["pill"] else 0) + (110 if logo_rel else 0)
+    card_h = int(max(420, min(600, GRID[1] - 50 - GRID[0] - fixed - (36 if img else 0)))) if img else 0
+    y = GRID[0] + 50
+    body = []
+    if k_fs:
+        body.append(f'      <div class="t kick" style="top:{y}px;font-size:{k_fs}px;">{rich(plan["kicker"])}</div>'); y += k_fs + 24
+    body.append(f'      <div class="t l1" style="top:{y}px;font-size:{l1_fs}px;">{rich(l1)}</div>'); y += int(l1_fs * 1.12) + 20
+    if l2:
+        body.append(f'      <div class="t l2" style="top:{y}px;font-size:{l2_fs}px;">{rich(l2)}</div>'); y += int(l2_fs * 1.12) + 40
+    else:
+        y += 24
+    if img:
+        body.append(f'      <div class="card" style="top:{y}px;"><img src="{img}" alt="" style="height:{card_h}px;" />'
+                    f'<div class="stamp">{OK_SVG}</div></div>'); y += card_h + 8 + 36
+    if n:
+        chips = "".join(f'<span class="chip" style="font-size:{chip_fs}px;"><b>✓</b>{rich(x)}</span>' for x in plan["chips"])
+        body.append(f'      <div class="chips" style="top:{y}px;">{chips}</div>'); y += 110
+    if plan["pill"]:
+        body.append(f'      <div class="pill" style="top:{y}px;font-size:{fit_size(plan["pill"], 58, 620)}px;">{html.escape(plan["pill"])}</div>'); y += 130
+    if logo_rel:
+        body.append(f'      <img class="logo" src="{logo_rel}" alt="" style="top:{y}px;height:100px;" />'); y += 100
+    bg = brand.get("bg", "#002330")
+    vals = {"LANG": "zh-CN" if cjk else spec.get("lang", "en"), "FONT_FACE": font_face, "FONT_LINK": font_link, "FONT": font, "BG": bg,
+            "BG2": brand.get("bg2", shade(bg, 0.6)), "GLOW": brand.get("glow", tint(bg, 0.18)), "ACCENT": brand.get("accent", "#FFF000"),
+            "INK": brand.get("ink", "#FFFFFF"), "MUTED": brand.get("muted", "#bfe1eb"), "BODY": "\n".join(body)}
+    off = max(0, (GRID[1] - y) // 2)                      # centre the stack inside the grid area when it is short
+    body = [f'      <div style="position:absolute;left:0;top:{off}px;width:1080px;height:1920px;">'] + body + ["      </div>"]
+    y += off
+    page = open(os.path.join(ROOT, "motion", "reel_cover", "index.html"), encoding="utf-8").read()
+    for key, val in vals.items():
+        page = page.replace("{{" + key + "}}", str(val))
+    with open(os.path.join(work, "index.html"), "w", encoding="utf-8") as fh:
+        fh.write(page)
+    with open(os.path.join(work, "hyperframes.json"), "w", encoding="utf-8") as fh:
+        json.dump({"media": {"autoProxy": True}}, fh)
+    with open(os.path.join(work, "cover.json"), "w", encoding="utf-8") as fh:
+        json.dump({"bottom": y, "grid": GRID, "inside_grid": y <= GRID[1]}, fh)
+    return work, y <= GRID[1]
+
+
+def render_cover(spec, base, brand, work, out_jpg):
+    """Render the poster cover as one frame and save it as a JPG."""
+    proj, inside = build_cover(spec, base, brand, work)
+    raw = os.path.join(proj, "cover_raw.mp4")
+    render(proj, raw)
+    subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", "0.1", "-i", raw, "-frames:v", "1", "-q:v", "2", out_jpg], check=True)
+    os.remove(raw)
+    return inside
 
 
 # ---------- footage rotation ----------
@@ -758,6 +865,9 @@ def cmd_build(spec_path):
     voice = make_voice(spec, work)
     total, T = build_page(spec, base, brand, work, voice)
     print(f"project: {work}  ({total}s, {len(T)} lines, voice {'on' if voice[0][2] else 'off'})")
+    if spec.get("cover") is not False and (spec.get("cover") or {}).get("style", "poster") == "poster":
+        cproj, inside = build_cover(spec, base, brand, os.path.join(os.path.dirname(out), f"{name}_cover_project"))
+        print(f"cover project: {cproj}" + ("" if inside else "  (WARN: reaches below the 3:4 grid area)"))
     return spec, base, brand, name, out, work, total, voice
 
 
@@ -777,20 +887,24 @@ def cmd_make(spec_path):
     rotation(spec, base, name, record=True)
     cover = spec.get("cover")
     cv = os.path.join(os.path.dirname(out), f"{name}_cover.jpg")
-    if cover is False:
-        pass
-    elif cover and cover.get("title"):
+    style = (cover or {}).get("style", "poster") if cover is not False else None
+    if style == "poster":
+        # designed poster from the spec: title, framed media with a check stamp, chips, keyword pill, logo (HyperFrames)
+        inside = render_cover(spec, base, brand, os.path.join(os.path.dirname(out), f"{name}_cover_project"), cv)
+        print("cover:", cv, "" if inside else "(WARN: something reaches below the 3:4 grid area: shorten the title or chips)")
+    elif style == "title":
+        # older look: a frame of the video with the title over it (scripts/cover.py)
         args = [sys.executable, os.path.join(ROOT, "scripts", "cover.py"), out, "--out", cv,
-                "--title", re.sub(r"\[([^\]]+)\]", r"[[\1]]", cover["title"]), "--accent", brand.get("accent", "#FFF000"),
+                "--title", re.sub(r"\[([^\]]+)\]", r"[[\1]]", cover.get("title", plain(spec["hook"]["title"]))),
+                "--accent", brand.get("accent", "#FFF000"),
                 "--at", str(cover.get("at", round(first_fix + 1.0, 2))), "--place", cover.get("place", "middle")]
         if cover.get("look"):
             args += ["--look", cover["look"]]
         r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
         print("cover:", cv if r.returncode == 0 else "not made (" + (r.stderr or r.stdout).strip()[-200:] + ")")
-    else:
+    elif style == "frame":
         hook_end = next(x["end"] for x in T if x["beat"] == "hook")
-        # mistake_fix: the hook title is fully on screen by 0.35 s; steps: kicker, big title and the whole checklist by about 2 s
-        at = (cover or {}).get("at", 0.6 if spec.get("format", "mistake_fix") == "mistake_fix" else round(min(2.2, hook_end), 2))
+        at = cover.get("at", 0.6 if spec.get("format", "mistake_fix") == "mistake_fix" else round(min(2.2, hook_end), 2))
         r = subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", str(at), "-i", out, "-frames:v", "1", "-q:v", "2", cv])
         print("cover:", cv if r.returncode == 0 else "not made")
     print(("PASS " if ok else "CHECK FAILED ") + out)

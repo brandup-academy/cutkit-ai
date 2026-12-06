@@ -217,7 +217,7 @@ python3 scripts/reel.py build examples/reel_example/reel.json   # 生成动画�
 python3 scripts/reel.py make  examples/reel_example/reel.json   # 渲染、响度、IG 检查、封面
 ```
 
-第一个版式是「**错误 → 改正**」：开头钩子，最多三个错误用两部手机对比（左边红 ✕，右边绿 ✓），可选的解决方案卡，最后是打字评论关键词加你的 logo。颜色、logo、字体来自你的品牌设定。第二个版式是「**步骤清单**」：开头列出 3 到 6 个步骤，之后每步一个画面，带进度点、素材框、弹出的标签和打勾印章，可选「先收藏」总结卡，最后是同样的片尾卡（`examples/reel_steps_example/reel.json`）。同一段素材在最近五条 Reel 里用过会提醒你。渲染需要 Node.js 22+，第一次会下载 HyperFrames 和无界面 Chrome。
+第一个版式是「**错误 → 改正**」：开头钩子，最多三个错误用两部手机对比（左边红 ✕，右边绿 ✓），可选的解决方案卡，最后是打字评论关键词加你的 logo。颜色、logo、字体来自你的品牌设定。第二个版式是「**步骤清单**」：开头列出 3 到 6 个步骤，之后每步一个画面，带进度点、素材框、弹出的标签和打勾印章，可选「先收藏」总结卡，最后是同样的片尾卡（`examples/reel_steps_example/reel.json`）。同一段素材在最近五条 Reel 里用过会提醒你。每条 Reel 还会按同一个文件自动出一张设计好的海报封面：两行大标题、带 ✓ 印章的画面框、步骤标签、留言关键词和 logo，全部放在 Instagram 主页网格显示的 3:4 范围内。渲染需要 Node.js 22+ 和 ffprobe，安装脚本会自动准备（`python3 scripts/setup_video.py --install`：从 nodejs.org 下载官方 Node.js 装进你自己的文件夹，FFmpeg 用 Homebrew 或 winget 安装），HyperFrames 第一次渲染时会下载无界面 Chrome。
 
 ### 音乐与音效设计
 `scripts/music.py` 按节奏、能量、情绪和授权，从你自己的音乐库里挑背景音乐；在切点和字卡上规划音效；还能输出不带音乐的版本，方便在 App 里加热门音乐。每首歌标记为 `commercial`（可商用）、`social`（只能在平台内使用）或 `unknown`（未确认）；只有 `commercial` 会被放进视频文件。它不会下载音乐，也不知道当前什么音乐在流行。

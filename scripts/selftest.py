@@ -284,6 +284,26 @@ checks += [("reel agent (steps): builds hook checklist, 4 step scenes, progress 
             sbeats == ["hook", "step1", "step2", "step3", "step4", "recap", "cta"] and 15 <= stime["total"] <= 35
             and "<video" not in scene_html and 'class="mwrap"' in spage and 'class="bignum">04<' in spage)]
 
+# poster cover: both examples build a cover page with the title, framed media, keyword pill and logo inside the 3:4 grid
+from reel import load as reel_load, build_cover
+cov_ok = []
+for ex, need_chips in (("reel_example", False), ("reel_steps_example", True)):
+    cs, cb, cbr = reel_load(os.path.join(root, "examples", ex, "reel.json"))
+    cdir = os.path.join(td, "cover_" + ex)
+    try:
+        _, inside = build_cover(cs, cb, cbr, cdir)
+        cp = open(os.path.join(cdir, "index.html"), encoding="utf-8").read()
+        cov_ok.append(inside and 'class="t l1"' in cp and 'class="card"' in cp and 'class="pill"' in cp and 'class="logo"' in cp
+                      and ('class="chip"' in cp) == need_chips and "{{" not in cp)
+    except SystemExit:
+        cov_ok.append(False)
+# HyperFrames tools: a stand-in that is not a real ffprobe is refused (the trap that broke renders on a Mac with a wrapper script)
+from common import ffprobe_ok
+fake = os.path.join(td, "ffprobe_fake.py")
+open(fake, "w").write("#!/bin/sh\necho not ffprobe\n"); os.chmod(fake, 0o755)
+checks += [("poster cover: mistake_fix and steps covers build title, media card, chips (steps), keyword pill and logo inside the 3:4 grid", all(cov_ok)),
+           ("HyperFrames setup: a fake ffprobe is refused", not ffprobe_ok(fake))]
+
 have_whisper = bool(importlib.util.find_spec("faster_whisper"))
 if have_whisper:            # installed by default: at least make sure it loads on this computer
     lw = subprocess.run([sys.executable, "-c", "import faster_whisper"], capture_output=True, text=True, encoding="utf-8", errors="replace")
