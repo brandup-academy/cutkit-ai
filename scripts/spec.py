@@ -18,20 +18,20 @@ from common import ffmpeg, info
 SPECS = {"ig": {"size": (1080, 1920), "fps": 30, "lufs": -14.0, "tp": -1.5, "side": 120, "bottom": 340}}
 
 def _streams(path):
-    err = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", path], capture_output=True, text=True).stderr
+    err = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", path], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
     v = re.search(r"Video: (\w+)", err); a = re.search(r"Audio: (\w+)", err)
     return (v[1] if v else None), (a[1] if a else None)
 
 def _stream_len(path, kind):
     """Decoded length of the first video ("v") or audio ("a") stream, in seconds."""
     r = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", path, "-map", f"0:{kind}:0", "-f", "null", "-"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     t = re.findall(r"time=(\d+):(\d+):([\d.]+)", r.stderr)
     return int(t[-1][0]) * 3600 + int(t[-1][1]) * 60 + float(t[-1][2]) if t else None
 
 def blacks(path, min_len=0.1):
     r = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", path, "-an", "-vf", f"blackdetect=d={min_len}:pic_th=0.98",
-                        "-f", "null", "-"], capture_output=True, text=True)
+                        "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return [(float(a), float(b)) for a, b in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", r.stderr)]
 
 def card_boxes(project_path, W, H):

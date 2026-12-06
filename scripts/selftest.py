@@ -22,7 +22,7 @@ checks = [("size is 1080x1920", (i["width"], i["height"]) == (1080, 1920)),
           ("chime at 5.5s is louder than the music before it", max(v[22:25]) > v[20] + 3)]
 subprocess.run([sys.executable, os.path.join(root, "examples", "ad_example", "make_placeholder_assets.py")], check=True, stdout=subprocess.DEVNULL)
 subprocess.run([sys.executable, os.path.join(here, "build.py"), os.path.join(root, "examples", "text_project.json")], check=True, stdout=subprocess.DEVNULL)
-ad = subprocess.run([sys.executable, os.path.join(here, "ad.py"), "build", os.path.join(root, "examples", "ad_example")], capture_output=True, text=True)
+ad = subprocess.run([sys.executable, os.path.join(here, "ad.py"), "build", os.path.join(root, "examples", "ad_example")], capture_output=True, text=True, encoding="utf-8", errors="replace")
 ai = info(os.path.join(root, "examples", "ad_example", "out", "kopi_pagi_cold_brew_animatic.mp4")) if ad.returncode == 0 else {"duration": 0}
 ti = info(os.path.join(root, "examples", "out", "text_9x16.mp4"))
 checks += [("animated-text example builds (12.0s)", abs(ti["duration"] - 12.0) < 0.15),
@@ -34,7 +34,7 @@ def band_rms(path, t0, t1, lowpass=300):
     """Mean RMS (dB) of the low band between t0 and t1: the music under a 1 kHz test voice."""
     r = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", str(t0), "-t", str(t1 - t0), "-i", path, "-vn", "-af",
                         f"lowpass=f={lowpass},lowpass=f={lowpass},astats=metadata=1:reset=0,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-",
-                        "-f", "null", "-"], capture_output=True, text=True)
+                        "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     vals = [float(x) for x in re.findall(r"RMS_level=(-?[\d.]+)", r.stdout)]
     return vals[-1] if vals else -99.0
 
@@ -47,8 +47,8 @@ vp = os.path.join(td, "voice.json")
 json.dump({"out": os.path.join(td, "voice.mp4"), "size": [640, 360], "fps": 30, "fade": 0,
            "shots": [{"src": os.path.join(demo, "clip_a.mp4"), "dur": 6.0, "zoom": 0}],
            "music": {"file": os.path.join(demo, "music.wav"), "start": 2},
-           "voice": [{"file": "voice.wav", "at": 3.0}], "voice_dir": demo}, open(vp, "w"))
-vr = subprocess.run([sys.executable, os.path.join(here, "build.py"), vp], capture_output=True, text=True)
+           "voice": [{"file": "voice.wav", "at": 3.0}], "voice_dir": demo}, open(vp, "w", encoding="utf-8"))
+vr = subprocess.run([sys.executable, os.path.join(here, "build.py"), vp], capture_output=True, text=True, encoding="utf-8", errors="replace")
 before, during = (band_rms(os.path.join(td, "voice.mp4"), 1.2, 2.6), band_rms(os.path.join(td, "voice.mp4"), 3.4, 4.6)) if vr.returncode == 0 else (0, 0)
 checks += [(f"voiceover: music dips under the voice ({before - during:.0f} dB)", vr.returncode == 0 and before - during >= 4)]
 # warnings: a project with deliberate mistakes must be flagged
@@ -57,8 +57,8 @@ json.dump({"out": os.path.join(td, "warn.mp4"), "size": [640, 360], "fps": 30, "
            "shots": [{"src": os.path.join(demo, "clip_a.mp4"), "start": 0, "dur": 2, "fx": ["shake"]},
                      {"src": os.path.join(demo, "clip_a.mp4"), "start": 1, "dur": 2, "fx": ["shake"]}],
            "cards": [{"lines": ["SAME TEXT"], "from": 0.2, "to": 1.6}, {"lines": ["SAME TEXT"], "from": 1.0, "to": 2.4}],
-           "cues": [{"file": "boom.wav", "at": 1.0}, {"file": "chime.wav", "at": 1.5}, {"file": "boom.wav", "at": 3.5}]}, open(wp, "w"))
-wr = subprocess.run([sys.executable, os.path.join(here, "build.py"), wp], capture_output=True, text=True)
+           "cues": [{"file": "boom.wav", "at": 1.0}, {"file": "chime.wav", "at": 1.5}, {"file": "boom.wav", "at": 3.5}]}, open(wp, "w", encoding="utf-8"))
+wr = subprocess.run([sys.executable, os.path.join(here, "build.py"), wp], capture_output=True, text=True, encoding="utf-8", errors="replace")
 for name, needle in (("footage used twice", "reuse the same part"), ("repeated text", "show the same text"),
                      ("overlapping cards", "overlap on screen"), ("too much shake", "'shake' is used on 2 shots"),
                      ("overlapping sound effects", "overlap by"), ("sound cut off at the end", "past the end of the video")):
@@ -71,7 +71,7 @@ checks += [("stalls: a 0.3s stutter is detected", len(st) == 1 and abs(st[0][0] 
            ("stalls: none in the demo", not stalls(out))]
 
 def py(script, *args):
-    return subprocess.run([sys.executable, os.path.join(here, script)] + [str(x) for x in args], capture_output=True, text=True)
+    return subprocess.run([sys.executable, os.path.join(here, script)] + [str(x) for x in args], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 # locate: "0.04" in a note means 0:04 of the finished video
 lr = py("locate.py", os.path.join(root, "examples", "demo_project.json"), "0.04")
@@ -82,9 +82,9 @@ checks += [("grid: timed frame grid written", gr.returncode == 0 and os.path.exi
 # versions: two builds with --version keep both files and a log
 vp2 = os.path.join(td, "ver.json")
 json.dump({"out": os.path.join(td, "ver.mp4"), "size": [320, 180], "fps": 30, "fade": 0, "loudness": None,
-           "shots": [{"src": os.path.join(demo, "clip_a.mp4"), "dur": 1.0, "zoom": 0}]}, open(vp2, "w"))
+           "shots": [{"src": os.path.join(demo, "clip_a.mp4"), "dur": 1.0, "zoom": 0}]}, open(vp2, "w", encoding="utf-8"))
 py("build.py", vp2, "--version", "--note", "first"); py("build.py", vp2, "--version", "--note", "second")
-log = open(os.path.join(td, "versions.log")).read() if os.path.exists(os.path.join(td, "versions.log")) else ""
+log = open(os.path.join(td, "versions.log"), encoding="utf-8").read() if os.path.exists(os.path.join(td, "versions.log")) else ""
 checks += [("versions: v01 and v02 kept, with a log", all(os.path.exists(os.path.join(td, f)) for f in ("ver_v01.mp4", "ver_v02.mp4", "ver_v02.json", "ver.mp4"))
             and "first" in log and "second" in log)]
 # voiceover: a 2 s pause is shortened
@@ -137,7 +137,7 @@ bx = os.path.join(td, "box.json")
 json.dump({"out": os.path.join(td, "box.mp4"), "size": [640, 360], "fps": 30, "fade": 0, "loudness": None,
            "shots": [{"src": os.path.join(demo, "clip_a.mp4"), "dur": 3.0, "zoom": 0}],
            "cards": [{"box": [200, 120, 240, 90], "label": "Click here", "from": 0.5, "to": 2.5},
-                     {"box": [40, 40, 100, 60], "from": 2.0, "to": 2.6}]}, open(bx, "w"))
+                     {"box": [40, 40, 100, 60], "from": 2.0, "to": 2.6}]}, open(bx, "w", encoding="utf-8"))
 br = py("build.py", bx)
 checks += [("screen recording: highlight boxes build, and a 0.6s box is flagged", br.returncode == 0 and os.path.exists(os.path.join(td, "box.mp4"))
             and "hold it at least 1s" in br.stdout)]
@@ -206,7 +206,7 @@ tk = os.path.join(td, "talk.mp4")
 run(["-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=4", "-f", "lavfi",
      "-i", "sine=f=300:d=4,volume='if(between(t,1.2,2.8),0,1)':eval=frame", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", tk])
 j1 = py("jumpcut.py", tk, "--keep-ng"); j2 = py("jumpcut.py", tk, "--render")
-jp = json.load(open(os.path.join(td, "talk_cutplan.json"))) if j1.returncode == 0 else {"keep": []}
+jp = json.load(open(os.path.join(td, "talk_cutplan.json"), encoding="utf-8")) if j1.returncode == 0 else {"keep": []}
 jd = info(os.path.join(td, "talk_cut.mp4"))["duration"] if j2.returncode == 0 else 0
 on_frames = all(abs(x * 30 - round(x * 30)) < 1e-3 for k in jp["keep"] for x in k)
 checks += [(f"jumpcut: the silence is cut (4.0s -> {jd:.1f}s), two parts, cuts on whole frames",
@@ -227,20 +227,20 @@ for nm in ("upbeat_bed", "trend_sound"):
     run(["-f", "lavfi", "-i", "sine=f=180:d=20", "-af", "volume='if(lt(mod(t,0.5),0.06),1,0.02)':eval=frame", os.path.join(ml, nm + ".wav")])
 run(["-f", "lavfi", "-i", "sine=f=700:d=0.2", os.path.join(ml, "sfx", "whoosh.wav")])
 ms = py("music.py", "scan", ml, "--license", "commercial")
-lib = json.load(open(os.path.join(ml, "music_library.json"))) if ms.returncode == 0 else {"tracks": []}
+lib = json.load(open(os.path.join(ml, "music_library.json"), encoding="utf-8")) if ms.returncode == 0 else {"tracks": []}
 checks += [("music: library scan measures tempo (120 bpm test track)", len(lib["tracks"]) == 2 and all(112 <= t["bpm"] <= 128 for t in lib["tracks"]))]
 for t in lib["tracks"]:
     t["license"] = "social" if t["file"].startswith("trend") else "commercial"
-json.dump(lib, open(os.path.join(ml, "music_library.json"), "w"))
+json.dump(lib, open(os.path.join(ml, "music_library.json"), "w", encoding="utf-8"))
 mg = py("music.py", "suggest", out, "--library", ml, "--mood", "upbeat", "--use", "ad")
 checks += [("music: suggests the licensed track and never the social-only one",
             mg.returncode == 0 and '"music"' in mg.stdout and "upbeat_bed.wav" in mg.stdout.split("add to the project")[-1] and "skip  trend_sound.wav" in mg.stdout)]
 from build import load as _load_pj
 mp = _load_pj(os.path.join(root, "examples", "demo_project.json")); mp["sfx_dir"] = os.path.join(ml, "sfx"); mp.pop("cues", None)
-json.dump(mp, open(os.path.join(ml, "p.json"), "w"))
+json.dump(mp, open(os.path.join(ml, "p.json"), "w", encoding="utf-8"))
 mx = py("music.py", "sfx", os.path.join(ml, "p.json"), "--write"); mn = py("music.py", "strip", os.path.join(ml, "p.json"))
-mxj = json.load(open(os.path.join(ml, "p_sfx.json"))) if os.path.exists(os.path.join(ml, "p_sfx.json")) else {}
-mnj = json.load(open(os.path.join(ml, "p_nomusic.json"))) if os.path.exists(os.path.join(ml, "p_nomusic.json")) else {"music": 1}
+mxj = json.load(open(os.path.join(ml, "p_sfx.json"), encoding="utf-8")) if os.path.exists(os.path.join(ml, "p_sfx.json")) else {}
+mnj = json.load(open(os.path.join(ml, "p_nomusic.json"), encoding="utf-8")) if os.path.exists(os.path.join(ml, "p_nomusic.json")) else {"music": 1}
 checks += [("music: a whoosh is planned on each cut and the original project is kept", len([c for c in mxj.get("cues", []) if c["file"] == "whoosh.wav"]) == 2),
            ("music: the no-music version drops only the music", "music" not in mnj and mnj.get("out", "").endswith("_nomusic.mp4"))]
 shutil.rmtree(td, ignore_errors=True)
@@ -253,14 +253,14 @@ def speech_model_ready():   # the test never downloads the 0.5 GB speech model b
 
 have_whisper = bool(importlib.util.find_spec("faster_whisper"))
 if have_whisper:            # installed by default: at least make sure it loads on this computer
-    lw = subprocess.run([sys.executable, "-c", "import faster_whisper"], capture_output=True, text=True)
+    lw = subprocess.run([sys.executable, "-c", "import faster_whisper"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     checks += [("subtitles: speech recognition (faster-whisper) loads", lw.returncode == 0)]
 if have_whisper and shutil.which("say") and speech_model_ready():      # optional: captions (macOS voice for the test audio)
     td = tempfile.mkdtemp()
     subprocess.run(["say", "-v", "Samantha", "-o", os.path.join(td, "v.aiff"), "Kopi Pagi is ready in ten seconds. WhatsApp us to order."], check=True)
     r = subprocess.run([sys.executable, os.path.join(here, "captions.py"), os.path.join(td, "v.aiff"), "--out", os.path.join(td, "c.json"),
-                        "--lang", "en", "--hint", "Kopi Pagi, WhatsApp"], capture_output=True, text=True)
-    caps = json.load(open(os.path.join(td, "c.json"))) if r.returncode == 0 else []
+                        "--lang", "en", "--hint", "Kopi Pagi, WhatsApp"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    caps = json.load(open(os.path.join(td, "c.json"), encoding="utf-8")) if r.returncode == 0 else []
     text = " ".join(" ".join(c["lines"]) for c in caps)
     checks += [("captions: speech recognised with word timings", bool(caps) and all(len("".join(c["lines"]).replace(" ", "")) == len(c["char_times"]) for c in caps)),
                ("captions: names spelled from --hint (Kopi Pagi, WhatsApp)", "Kopi Pagi" in text and "WhatsApp" in text)]
