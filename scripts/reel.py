@@ -137,6 +137,27 @@ def minimax_tts(text, out_wav, voice_id, speed, lang_boost):
     os.remove(mp3)
 
 
+def compress_pauses(wav, keep=0.17, min_gap=0.2):
+    """Shorten every pause inside a spoken line to `keep` seconds (TTS leaves long gaps at commas and full stops)."""
+    probe = subprocess.run([ffmpeg(), "-hide_banner", "-i", wav, "-af", f"silencedetect=n=-40dB:d={min_gap}", "-f", "null", "-"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    st = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", probe)]
+    en = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", probe)]
+    total = info(wav)["duration"]
+    cuts = [(a + keep / 2, b - keep / 2) for a, b in zip(st, en) if b - a > keep + 0.04 and b < total - 0.01]
+    if not cuts:
+        return
+    keepers, t = [], 0.0
+    for a, b in cuts:
+        keepers.append((t, a)); t = b
+    keepers.append((t, total))
+    fc = "".join(f"[0:a]atrim={a:.4f}:{b:.4f},asetpts=PTS-STARTPTS[s{k}];" for k, (a, b) in enumerate(keepers))
+    fc += "".join(f"[s{k}]" for k in range(len(keepers))) + f"concat=n={len(keepers)}:v=0:a=1[o]"
+    tmp = wav[:-4] + ".tmp.wav"
+    subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", wav, "-filter_complex", fc, "-map", "[o]", tmp], check=True)
+    os.replace(tmp, wav)
+
+
 def make_voice(spec, work):
     """Returns [(beat, text, wav or None, seconds)]."""
     v = spec.get("voice")
@@ -149,11 +170,14 @@ def make_voice(spec, work):
             if v.get("provider", "minimax") != "minimax":
                 sys.exit("voice provider must be \"minimax\" (or leave voice out)")
             wav = os.path.join(vdir, f"l{i}.wav")
-            sig = hashlib.sha1(json.dumps([text, v], ensure_ascii=False).encode()).hexdigest()[:12]
+            pause = v.get("pause", 0.17)              # longest pause kept inside a line, in seconds; null keeps the TTS pauses
+            sig = hashlib.sha1(json.dumps([text, v, pause], ensure_ascii=False).encode()).hexdigest()[:12]
             stamp = wav + ".sig"
             if not (os.path.exists(wav) and os.path.exists(stamp) and open(stamp).read() == sig):
                 boost = {"zh": "Chinese", "en": "English", "ms": "Malay"}.get(lang, "auto")
                 minimax_tts(text, wav, v.get("voice_id", "Chinese (Mandarin)_Warm_Bestie"), float(v.get("speed", 1.0)), boost)
+                if pause is not None:
+                    compress_pauses(wav, float(pause))
                 with open(stamp, "w") as fh:
                     fh.write(sig)
             out.append((beat, text, wav, info(wav)["duration"]))
@@ -506,6 +530,9 @@ def _steps(spec, base, brand, work, T, by, cjk, accent):
         js.append(f'      tl.fromTo("#rt", {{ opacity: 0, scale: 1.3 }}, {{ opacity: 1, scale: 1, duration: 0.35, ease: B }}, {s} + 0.08);')
         js.append(f'      tl.fromTo("#rc", {{ opacity: 0, y: 80 }}, {{ opacity: 1, y: 0, duration: 0.4, ease: E }}, {s} + 0.2);')
         js.append(f'      tl.fromTo("#rc .rrow", {{ opacity: 0, x: -40 }}, {{ opacity: 1, x: 0, duration: 0.25, stagger: 0.1, ease: E }}, {s} + 0.4);')
+        # keep the held card alive: a slow push on the card and title, and the ticks pulse once in a wave
+        js.append(f'      tl.to(["#rc", "#rt"], {{ scale: 1.04, duration: {max(0.5, e - s - 0.6):.2f}, ease: "none" }}, {s} + 0.6);')
+        js.append(f'      tl.fromTo("#rc .rbox", {{ scale: 1 }}, {{ scale: 1.18, duration: 0.18, yoyo: true, repeat: 1, stagger: 0.12, ease: "power1.inOut" }}, {s} + {0.4 + 0.1 * n + 0.3:.2f});')
         if rsub:
             js.append(f'      tl.fromTo("#rs", {{ opacity: 0, y: 20 }}, {{ opacity: 1, y: 0, duration: 0.3, ease: E }}, {s} + 0.3);')
     return scenes, goods, js, ticks
