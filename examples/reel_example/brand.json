@@ -1,0 +1,8 @@
+{
+  "name": "Example brand kit",
+  "accent": "#FFF000",
+  "bg": "#002330",
+  "ink": "#FFFFFF",
+  "logo": "logo.svg",
+  "notes": "Swap these for your own brand: accent colour, background, logo file, and optionally a font file (font / cjk_font)."
+}

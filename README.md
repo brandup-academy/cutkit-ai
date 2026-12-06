@@ -227,5 +227,16 @@ The Academy is online only. Its course is the **AI Video & Short Drama Mastercla
 
 MIT License © 2026 BrandUp One Sdn Bhd
 
+### Reels from one sentence
+
+Say what the Reel is about and CutKit writes a reel spec, voices it (optional, MiniMax), animates it with HyperFrames, sets the loudness, checks it against Instagram's delivery spec and makes a cover.
+
+```bash
+python3 scripts/reel.py build examples/reel_example/reel.json   # write the animated project and its timing
+python3 scripts/reel.py make  examples/reel_example/reel.json   # render, loudness, IG check, cover
+```
+
+The first format is **mistake → fix**: a hook, up to three mistakes shown on two phones (before with a red ✕, after with a green ✓), an optional solution card and an end card with a typed comment keyword and your logo. Colours, logo and font come from your brand kit. It warns when the same footage was used in one of your last five reels. Rendering needs Node.js 22+ and downloads HyperFrames and a headless Chrome on first use.
+
 ### Music and sound design
 `scripts/music.py` picks background music from your own library by tempo, energy, mood and licence, plans sound effects on cuts and cards, and makes a no-music version for posts where you add a trending sound inside the app. Tracks are tagged `commercial`, `social` or `unknown`; only `commercial` tracks are ever put into a file. It does not download music or know what is trending.

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="140" viewBox="0 0 560 140">
+  <rect x="4" y="10" width="120" height="120" rx="28" fill="#FFF000"/>
+  <path d="M40 98 64 42 88 98" fill="none" stroke="#002330" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="150" y="86" font-family="Arial, Helvetica, sans-serif" font-size="56" font-weight="700" fill="#FFFFFF" letter-spacing="2">YOUR BRAND</text>
+  <text x="152" y="122" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#FFFFFF" fill-opacity="0.7" letter-spacing="6">LOGO PLACEHOLDER</text>
+</svg>

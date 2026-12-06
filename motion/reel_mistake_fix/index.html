@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="{{LANG}}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    {{FONT_LINK}}
+    <style>
+{{FONT_FACE}}
+      :root { --bg: {{BG}}; --bg2: {{BG2}}; --glow: {{GLOW}}; --accent: {{ACCENT}}; --ink: {{INK}}; --muted: {{MUTED}};
+              --bad: #ff5a5f; --good: #3ddc84; --font: {{FONT}}; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--bg); }
+      #root { position: relative; width: 1080px; height: 1920px; font-family: var(--font); color: var(--ink); overflow: hidden;
+        background: radial-gradient(1200px 900px at 50% 38%, var(--glow) 0%, var(--bg) 55%, var(--bg2) 100%); }
+      .scene { position: absolute; inset: 0; }
+      .title { position: absolute; left: 120px; right: 120px; text-align: center; font-weight: 900; line-height: 1.12; letter-spacing: -0.01em; }
+      .y { color: var(--accent); }
+      .lab { position: absolute; left: 120px; right: 120px; top: 292px; text-align: center; }
+      .lab span { display: inline-block; padding: 6px 26px; border-radius: 999px; background: var(--bad); color: #fff; font-weight: 900; font-size: 38px; }
+      .mis { top: 364px; color: var(--ink); }
+      .fix { top: 440px; color: var(--accent); }
+      .phone { position: absolute; top: 430px; zoom: 1.3; width: 320px; height: 570px; border-radius: 44px; background: #0b1220;
+        border: 6px solid #22324d; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+      .phone.glass { background: transparent; }
+      .phone .scr { position: absolute; left: 0; top: 0; width: 308px; height: 558px; object-fit: cover; }
+      .grad { position: absolute; left: 0; right: 0; bottom: 0; height: 210px; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.6)); }
+      .rail { position: absolute; right: 12px; top: 250px; width: 34px; }
+      .rail i { display: block; width: 34px; height: 34px; border-radius: 50%; background: #fff; opacity: .9; margin-bottom: 22px; }
+      .bar b { position: absolute; display: block; background: #fff; border-radius: 7px; }
+      .bar .av { left: 14px; bottom: 88px; width: 36px; height: 36px; border-radius: 50%; }
+      .bar .nm { left: 58px; bottom: 99px; width: 120px; height: 14px; }
+      .bar .l1 { left: 14px; bottom: 60px; width: 220px; height: 13px; opacity: .92; }
+      .bar .l2 { left: 14px; bottom: 38px; width: 170px; height: 13px; opacity: .92; }
+      .pcap { position: absolute; left: 16px; right: 16px; top: 80px; padding: 14px 8px; border-radius: 18px; text-align: center; font-weight: 900;
+        line-height: 1.2; white-space: nowrap; background: rgba(0,0,0,.72); color: var(--accent); }
+      .gwrap { position: absolute; left: 431px; top: 436px; zoom: 1.3; width: 308px; height: 558px; border-radius: 38px; overflow: hidden; opacity: 0; }
+      .gwrap img, .gwrap video { position: absolute; left: 0; top: 0; width: 308px; height: 558px; object-fit: cover; }
+      .badge { position: absolute; top: 421px; zoom: 1.3; width: 74px; height: 74px; border-radius: 50%; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+      .badge svg { position: absolute; left: 15px; top: 15px; width: 44px; height: 44px; }
+      .badge.bad { background: var(--bad); }
+      .badge.good { background: var(--good); }
+      .arrow { position: absolute; left: 503px; top: 895px; width: 74px; height: 74px; }
+      .cap { position: absolute; left: 0; right: 0; bottom: 690px; margin: 0 auto; width: fit-content; max-width: 760px; text-align: center; font-weight: 800;
+        font-size: 44px; line-height: 1.25; color: #fff; padding: 6px 24px; border-radius: 16px; background: rgba(0,0,0,.78); }
+      .card { position: absolute; left: 150px; top: 730px; width: 780px; background: rgba(0,0,0,.35); border: 2px solid rgba(255,255,255,.18); border-radius: 26px; padding: 26px 36px 10px; }
+      .row { position: relative; height: 96px; display: flex; align-items: center; font-size: 46px; font-weight: 800; color: var(--ink); }
+      .row .ok { position: relative; width: 60px; height: 60px; border-radius: 50%; background: var(--good); margin-right: 28px; flex: none; }
+      .row .ok svg { position: absolute; left: 12px; top: 12px; width: 36px; height: 36px; }
+      .media-big { position: absolute; left: 140px; top: 640px; width: 800px; height: 600px; border-radius: 30px; overflow: hidden; }
+      .media-big img, .media-big video { width: 100%; height: 100%; object-fit: cover; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{{TOTAL}}" data-width="1080" data-height="1920">
+{{AUDIO}}
+{{GOOD_MEDIA}}
+{{SCENES}}
+      <div id="caps" class="clip" data-start="0" data-duration="{{TOTAL}}" data-track-index="5" data-track-kind="captions">
+{{CAPTIONS}}
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      const E = "power3.out", B = "back.out(2.2)";
+{{JS}}
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

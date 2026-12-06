@@ -251,6 +251,24 @@ def speech_model_ready():   # the test never downloads the 0.5 GB speech model b
     except Exception:
         return False
 
+# reel agent: the example spec builds a HyperFrames project (no render: that needs Node and Chrome), silent and timed by text
+rs = os.path.join(root, "examples", "reel_example", "reel.json")
+rp = os.path.join(root, "examples", "out", "reel_example_project")
+shutil.rmtree(rp, ignore_errors=True)
+rb = subprocess.run([sys.executable, os.path.join(here, "reel.py"), "build", rs], capture_output=True, text=True, encoding="utf-8", errors="replace")
+rpage = open(os.path.join(rp, "index.html"), encoding="utf-8").read() if rb.returncode == 0 else ""
+rtime = json.load(open(os.path.join(rp, "timing.json"), encoding="utf-8")) if rb.returncode == 0 else {"total": 0, "lines": []}
+starts = [x["start"] for x in rtime["lines"]]
+from reel import chunk
+checks += [("reel agent: example spec builds a HyperFrames project with hook, 3 mistakes, solution and end card",
+            rb.returncode == 0 and all(f'id="{i}"' in rpage for i in ("s1", "s2", "s3", "s4", "sso", "sce")) and "{{" not in rpage),
+           ("reel agent: 9 lines in order, 15-35 s, before-side stills (no timed video inside a timed scene)",
+            len(starts) == 9 and starts == sorted(starts) and 15 <= rtime["total"] <= 35 and 'id="m1bm" class="scr" src="assets/media/m1bad.jpg"' in rpage),
+           ("reel agent: subtitles split at punctuation and never inside a Latin word",
+            chunk("CutKit 可以帮你自动检查这三点，免费开源。", True) == ["CutKit 可以帮你自动检查这三点", "免费开源"]
+            and all(" " not in c or c.split(" ")[0] for c in chunk("Comment CUTKIT and I will send you the install guide today.", False))
+            and "CUTKI" not in " ".join(c for c in chunk("Comment CUTKIT and I will send you the install guide today.", False) if "CUTKIT" not in c))]
+
 have_whisper = bool(importlib.util.find_spec("faster_whisper"))
 if have_whisper:            # installed by default: at least make sure it loads on this computer
     lw = subprocess.run([sys.executable, "-c", "import faster_whisper"], capture_output=True, text=True, encoding="utf-8", errors="replace")

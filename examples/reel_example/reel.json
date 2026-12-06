@@ -1,0 +1,20 @@
+{
+  "format": "mistake_fix",
+  "brand": "brand.json",
+  "lang": "zh",
+  "hook": {"title": "没人看？", "sub": "问题在[前 3 秒]", "media": "../demo_assets/clip_c.mp4",
+           "line": "你的 Reels 没人看？问题在前 3 秒。"},
+  "mistakes": [
+    {"mistake": "开头没有字幕钩子", "fix": "第 1 秒就放大字标题", "bad": "../demo_assets/clip_c.mp4", "good": "../demo_assets/clip_a.mp4",
+     "good_caption": "一句话[钩子]", "line_bad": "错误一：开头没有字幕钩子。", "line_fix": "第一秒就放上大字标题。"},
+    {"mistake": "字幕被按钮挡住", "fix": "放进安全区", "bad": "../demo_assets/clip_c.mp4", "good": "../demo_assets/clip_b.mp4",
+     "line_bad": "错误二：字幕被按钮挡住了。", "line_fix": "把字幕放进安全区。"},
+    {"mistake": "前 3 秒没有动作", "fix": "先放最好看的画面", "bad": "../demo_assets/clip_c.mp4", "good": "../demo_assets/clip_a.mp4",
+     "line_bad": "错误三：前三秒画面不动。", "line_fix": "先放你最好看的画面。"}
+  ],
+  "solution": {"kicker": "免费开源 AI 剪片工具", "title": "CutKit", "sub": "自动检查这 3 点",
+               "rows": ["前 3 秒钩子", "字幕安全区", "画面节奏"], "line": "CutKit 可以帮你自动检查这三点，免费开源。"},
+  "cta": {"title": "留言[「剪片」]", "sub": "安装教程私讯发你", "keyword": "剪片", "line": "留言剪片，我把安装教程发给你。"},
+  "music": "../demo_assets/music.wav",
+  "out": "../out/reel_example.mp4"
+}

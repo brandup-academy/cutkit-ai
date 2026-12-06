@@ -208,5 +208,16 @@ CutKit 用 Claude Code 开发，使用的模型是 Claude Opus 5.5 和 Claude Fa
 
 MIT 许可证 © 2026 BrandUp One Sdn Bhd
 
+### 一句话做 Reel
+
+说出这条 Reel 讲什么，CutKit 会写好分镜文件、配音（可选，MiniMax）、用 HyperFrames 做动画、调好响度、按 Instagram 的交付规格检查，再出封面。
+
+```bash
+python3 scripts/reel.py build examples/reel_example/reel.json   # 生成动画项目和时间轴
+python3 scripts/reel.py make  examples/reel_example/reel.json   # 渲染、响度、IG 检查、封面
+```
+
+第一个版式是「**错误 → 改正**」：开头钩子，最多三个错误用两部手机对比（左边红 ✕，右边绿 ✓），可选的解决方案卡，最后是打字评论关键词加你的 logo。颜色、logo、字体来自你的品牌设定。同一段素材在最近五条 Reel 里用过会提醒你。渲染需要 Node.js 22+，第一次会下载 HyperFrames 和无界面 Chrome。
+
 ### 音乐与音效设计
 `scripts/music.py` 按节奏、能量、情绪和授权，从你自己的音乐库里挑背景音乐；在切点和字卡上规划音效；还能输出不带音乐的版本，方便在 App 里加热门音乐。每首歌标记为 `commercial`（可商用）、`social`（只能在平台内使用）或 `unknown`（未确认）；只有 `commercial` 会被放进视频文件。它不会下载音乐，也不知道当前什么音乐在流行。
