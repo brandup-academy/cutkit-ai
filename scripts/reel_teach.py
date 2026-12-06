@@ -19,7 +19,7 @@ The second form makes the clips with WaveSpeed LongCat (paid, key saved by scrip
 Clips are tied to the voice: when a spoken line changes, the old clip is ignored and the reel falls back to footage until
 you generate again. Use only your own face, or a portrait you have the right to use.
 """
-import hashlib, html, json, os, re, shutil, subprocess, sys, time, urllib.request
+import hashlib, html, json, math, os, re, shutil, subprocess, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import ffmpeg, info, get_key
 from reel import (ROOT, SAFE, TEMPLATES, brand_assets, chunk, fit_size, is_cjk, mix_voice, plain, rich, shade, text_units,
@@ -299,7 +299,7 @@ def cmd_presenter(spec_path, go):
         fresh = os.path.exists(g) and os.path.exists(g + ".sig") and open(g + ".sig").read().strip() == sig
         if secs > PRES_MAX:
             sys.exit(f"the {k} audio is {secs:.1f}s; the presenter service takes at most {PRES_MAX:.0f}s per clip")
-        billed = max(secs, PRES_MIN)
+        billed = max(float(math.ceil(secs - 1e-6)), PRES_MIN)   # quoted in whole seconds, so the quote is never below the charge
         print(f"{k:5s} {secs:5.2f}s of speech -> billed {billed:.2f}s at {res}: about US${billed * PRES_PRICE[res]:.2f}"
               + ("   (already made for these lines: skipped)" if fresh else ""))
         if not fresh:
