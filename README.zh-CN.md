@@ -219,7 +219,7 @@ python3 scripts/reel.py make  examples/reel_example/reel.json   # 渲染、响�
 
 **自己的 API key，只填一次：** 在你自己的终端里运行 `python3 scripts/keys.py`，按提示粘贴 MiniMax（或 WaveSpeed）的 key。粘贴时屏幕不显示，会先用一次免费调用测试，然后保存到 `~/.config/cutkit/keys.env`，只有你自己能读。AI 助手只能运行 `keys.py status`，看到「已设置 / 未设置」，永远看不到 key 本身。没有 key 也能出片：不配音（配音乐），或者用你自己录的声音（`"voice": {"provider": "files", ...}`）。
 
-**教学 Reel：「4 个重点 + CTA」**（`"format": "teach_points"`，见 `examples/teach_example/reel.json`）：开头钩子叠在画面上，2–5 个编号重点跟着配音一行行亮起，可选的「翻车 → 改正」示范（错误标签会被划掉），最后是打字评论关键词的结尾卡。
+**教学 Reel：「4 个重点 + CTA」**（`"format": "teach_points"`，见 `examples/teach_example/reel.json`）：开头钩子叠在画面上，2–5 个编号重点跟着配音一行行亮起，可选的「翻车 → 改正」示范（错误标签会被划掉），最后是打字评论关键词的结尾卡。 可选真人出镜：用你自己已有的对口型片段，或用你自己的照片通过 WaveSpeed 生成（`python3 scripts/reel_teach.py presenter reel.json` 先报价，加 `--go` 才会生成并扣费）。
 
 第一个版式是「**错误 → 改正**」：开头钩子，最多三个错误用两部手机对比（左边红 ✕，右边绿 ✓），可选的解决方案卡，最后是打字评论关键词加你的 logo。颜色、logo、字体来自你的品牌设定。第二个版式是「**步骤清单**」：开头列出 3 到 6 个步骤，之后每步一个画面，带进度点、素材框、弹出的标签和打勾印章，可选「先收藏」总结卡，最后是同样的片尾卡（`examples/reel_steps_example/reel.json`）。同一段素材在最近五条 Reel 里用过会提醒你。每条 Reel 还会按同一个文件自动出一张设计好的海报封面：两行大标题、带 ✓ 印章的画面框、步骤标签、留言关键词和 logo，全部放在 Instagram 主页网格显示的 3:4 范围内。渲染需要 Node.js 22+ 和 ffprobe，安装脚本会自动准备（`python3 scripts/setup_video.py --install`：从 nodejs.org 下载官方 Node.js 装进你自己的文件夹，FFmpeg 用 Homebrew 或 winget 安装），HyperFrames 第一次渲染时会下载无界面 Chrome。
 

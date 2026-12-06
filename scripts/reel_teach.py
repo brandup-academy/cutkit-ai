@@ -5,12 +5,23 @@
   demo     optional: "bad" footage with tag chips struck through, then "good" footage with a green label and a note
   cta      typed comment keyword and the logo
 
-Every "line" can be one sentence or a list of sentences (each becomes its own voice take). Media is a path, or
+In the hook's "then" / "then2", [[word]] is the accent colour in larger type. Every "line" can be one sentence or a list of sentences (each becomes its own voice take). Media is a path, or
 {"file": path, "start": seconds, "speed": 0.8}: videos are trimmed, looped if short, and cropped to 840x472.
 Layout follows the IG safe band (text in x 120-960, y 288-1248, at least 28 px). See examples/teach_example/reel.json.
+
+Presenter (optional): a talking presenter says the hook and the end-card line, full width under the title.
+  "presenter": {"hook": "clips/hook.mp4", "cta": "clips/cta.mp4"}       ready clips, lip-synced to the scene audio
+  "presenter": {"provider": "wavespeed", "portrait": "me.jpg", "res": "480p", "scenes": ["hook", "cta"]}
+The second form makes the clips with WaveSpeed LongCat (paid, key saved by scripts/keys.py). It never happens inside
+`reel.py build` or `make`: run it yourself, see the price first, and only --go spends money:
+  python3 scripts/reel_teach.py presenter reel.json          # cuts each scene's audio, prints the price, spends nothing
+  python3 scripts/reel_teach.py presenter reel.json --go     # generates the clips into presenter/ next to reel.json
+Clips are tied to the voice: when a spoken line changes, the old clip is ignored and the reel falls back to footage until
+you generate again. Use only your own face, or a portrait you have the right to use.
 """
-import html, json, os, subprocess, sys
-from common import ffmpeg, info
+import hashlib, html, json, os, re, shutil, subprocess, sys, time, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import ffmpeg, info, get_key
 from reel import (ROOT, SAFE, TEMPLATES, brand_assets, chunk, fit_size, is_cjk, mix_voice, plain, rich, shade, text_units,
                   tint, media_file, type_width)
 
@@ -43,6 +54,13 @@ def icons(a, m):
 
 
 ICON_NAMES = list(icons("#000", "#000"))
+
+
+def rich_big(s):
+    """Like rich(), and [[word]] is the accent colour plus larger type (a number in a title, e.g. "这 [[4]] 个问题")."""
+    t = html.escape(s or "")
+    t = re.sub(r"\[\[([^\]]+)\]\]", r'<span class="y big">\1</span>', t)
+    return re.sub(r"\[([^\]]+)\]", r'<span class="y">\1</span>', t)
 
 
 # ---------- spec -> voice lines ----------
@@ -130,6 +148,183 @@ def media_el(rel, vid, el_id, start, dur, top, h=H, track=1):
             f'data-track-index="{track}" style="{style}" />')
 
 
+# ---------- presenter ----------
+
+WAVESPEED = "https://api.wavespeed.ai/api/v3"
+PRES_PRICE = {"480p": 0.04, "720p": 0.08}        # US$ per second of audio (WaveSpeed LongCat page, 6 Dec 2026): check before relying on it
+PRES_MIN, PRES_MAX = 3.0, 64.0                   # seconds billed at least / longest clip
+
+
+def scene_starts(T, total):
+    """Where each scene starts and ends: {"hook": (0, e), "p": .., "bad": .., "good": .., "cta": (s, total)}."""
+    first = {}
+    for x in T:
+        first.setdefault(sec_of(x["beat"])[0] if sec_of(x["beat"])[0] == "p" else sec_of(x["beat"]), x)
+    order = [k for k in ("hook", "p", "bad", "good", "cta") if k in first]
+    st = {k: (0.0 if k == "hook" else round(first[k]["start"] - 0.1, 2)) for k in order}
+    return {k: (st[k], st[order[i + 1]] if i + 1 < len(order) else total) for i, k in enumerate(order)}
+
+
+def presenter_windows(T, total):
+    """The stretch of the voice track the presenter speaks: the whole hook scene, and the end card until its line ends."""
+    sc = scene_starts(T, total)
+    cta_end = round(max(x["end"] for x in T if sec_of(x["beat"]) == "cta") + 0.12, 2)
+    return {"hook": sc["hook"], "cta": (sc["cta"][0], min(cta_end, total))}
+
+
+def presenter_scenes(spec):
+    p = spec.get("presenter") or {}
+    if not p:
+        return []
+    want = p.get("scenes") or [k for k in ("hook", "cta") if p.get(k)] or ["hook", "cta"]
+    return [k for k in ("hook", "cta") if k in want]
+
+
+def cut_presenter_audio(spec, work, T, total):
+    """Cut each presenter scene out of the mixed voice track. Returns {scene: (wav path, seconds, signature)}."""
+    vo = os.path.join(work, "assets", "vo", "vo.wav")
+    out = {}
+    if not os.path.exists(vo):
+        return out
+    pdir = os.path.join(work, "assets", "presenter")
+    os.makedirs(pdir, exist_ok=True)
+    win = presenter_windows(T, total)
+    p = spec.get("presenter") or {}
+    for k in presenter_scenes(spec):
+        a, b = win[k]
+        wav = os.path.join(pdir, f"{k}.wav")
+        subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}", "-i", vo,
+                        "-ac", "1", "-ar", "44100", "-map_metadata", "-1", "-fflags", "+bitexact", wav], check=True)
+        # signature: the words and their timing inside the scene, the portrait and the size; a changed line makes old clips stale
+        said = [(x["text"], round(x["start"] - a, 2), round(x["end"] - a, 2)) for x in T if sec_of(x["beat"]) == k]
+        sig = hashlib.sha1(json.dumps([said, spec.get("voice"), p.get("portrait"), p.get("res", "480p")], ensure_ascii=False,
+                                      sort_keys=True).encode()).hexdigest()[:12]
+        out[k] = (wav, round(b - a, 2), sig)
+    return out
+
+
+def generated_clip(base, name, scene):
+    return os.path.join(base, "presenter", f"{name}_{scene}.mp4")
+
+
+def presenter_clips(spec, base, work, name, audio):
+    """{scene: path relative to the project} for every presenter scene that has a usable clip; prints why one is skipped."""
+    p = spec.get("presenter") or {}
+    out = {}
+    for k, (wav, secs, sig) in audio.items():
+        src = None
+        if p.get(k):                                           # a clip the user supplies
+            src = os.path.join(base, p[k])
+            if not os.path.exists(src):
+                sys.exit(f"presenter clip not found: {p[k]}")
+            d = info(src)["duration"]
+            if abs(d - secs) > 0.25:
+                print(f"WARN  presenter clip {p[k]} is {d:.2f}s but the {k} audio is {secs:.2f}s: lips may be out of sync, make it again")
+        else:                                                  # a clip made earlier by `reel_teach.py presenter --go`
+            g = generated_clip(base, name, k)
+            if os.path.exists(g) and os.path.exists(g + ".sig") and open(g + ".sig").read().strip() == sig:
+                src = g
+            elif os.path.exists(g):
+                print(f"NOTE  presenter clip for the {k} is older than the voice lines: not used. Make it again with reel_teach.py presenter")
+            else:
+                print(f"NOTE  no presenter clip for the {k} yet: the reel is built without it. See the price with reel_teach.py presenter")
+        if src:
+            rel = f"assets/presenter/{k}.mp4"
+            shutil.copy2(src, os.path.join(work, rel))
+            out[k] = rel
+    return out
+
+
+def _ws(method, url, key, body=None):
+    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    try:
+        r = json.load(urllib.request.urlopen(req, timeout=120))
+    except Exception as e:                                     # never echo the request: it carries the key
+        sys.exit(f"WaveSpeed request failed: {type(e).__name__}")
+    return r.get("data", r)
+
+
+def _ws_upload(path, key):
+    t = _ws("POST", f"{WAVESPEED}/media/uploads", key, {"filename": os.path.basename(path), "size": os.path.getsize(path)})
+    up = t["upload"]                                           # short-lived signed URL: never printed, and the key is not sent to it
+    with open(path, "rb") as fh:
+        req = urllib.request.Request(up["url"], method=up.get("method", "PUT"), data=fh.read(), headers=up.get("headers", {}))
+    urllib.request.urlopen(req, timeout=300).read()
+    return t["download_url"]
+
+
+def wavespeed_avatar(portrait, wav, out, res, key):
+    task = _ws("POST", f"{WAVESPEED}/wavespeed-ai/longcat-avatar", key,
+               {"image": _ws_upload(portrait, key), "audio": _ws_upload(wav, key), "resolution": res})
+    pid, wait = task["id"], 2
+    while True:
+        time.sleep(wait)
+        wait = min(wait * 1.5, 15)
+        r = _ws("GET", f"{WAVESPEED}/predictions/{pid}/result", key)
+        if r.get("status") == "completed":
+            urllib.request.urlretrieve(r["outputs"][0], out)
+            return
+        if r.get("status") in ("failed", "canceled", "cancelled"):
+            sys.exit(f"WaveSpeed presenter {r.get('status')}: {r.get('error')}")
+
+
+def cmd_presenter(spec_path, go):
+    """Quote (default) or generate (--go) the presenter clips for a reel spec."""
+    from reel import load, paths, make_voice
+    spec, base, _ = load(spec_path)
+    name, _, work = paths(spec, base, spec_path)
+    p = spec.get("presenter") or {}
+    if p.get("provider") != "wavespeed" or not p.get("portrait"):
+        sys.exit('add to reel.json:  "presenter": {"provider": "wavespeed", "portrait": "your_photo.jpg", "res": "480p"}')
+    res = p.get("res", "480p")
+    if res not in PRES_PRICE:
+        sys.exit('presenter "res" must be "480p" or "720p"')
+    portrait = os.path.join(base, p["portrait"])
+    if not os.path.exists(portrait):
+        sys.exit(f"presenter portrait not found: {p['portrait']}")
+    os.makedirs(work, exist_ok=True)
+    voice = make_voice(spec, work)
+    if not voice[0][2]:
+        sys.exit("a presenter needs a voice: add \"voice\" to reel.json first (the lips follow the voice track)")
+    T, total = timeline_teach(voice, spec)
+    mix_voice(T, total, work)
+    audio = cut_presenter_audio(spec, work, T, total)
+    todo, cost = [], 0.0
+    for k, (wav, secs, sig) in audio.items():
+        if p.get(k):
+            print(f"{k:5s} uses your own clip {p[k]}")
+            continue
+        g = generated_clip(base, name, k)
+        fresh = os.path.exists(g) and os.path.exists(g + ".sig") and open(g + ".sig").read().strip() == sig
+        if secs > PRES_MAX:
+            sys.exit(f"the {k} audio is {secs:.1f}s; the presenter service takes at most {PRES_MAX:.0f}s per clip")
+        billed = max(secs, PRES_MIN)
+        print(f"{k:5s} {secs:5.2f}s of speech -> billed {billed:.2f}s at {res}: about US${billed * PRES_PRICE[res]:.2f}"
+              + ("   (already made for these lines: skipped)" if fresh else ""))
+        if not fresh:
+            todo.append((k, wav, g, sig))
+            cost += billed * PRES_PRICE[res]
+    if not todo:
+        print("nothing to generate")
+        return
+    print(f"total: about US${cost:.2f} for {len(todo)} clip(s). Check the current price on the WaveSpeed page.")
+    if not go:
+        print("quote only, nothing was spent. Add --go to generate.")
+        return
+    key = get_key("WAVESPEED_API_KEY")
+    if not key:
+        sys.exit("no WaveSpeed key saved: run `python3 scripts/keys.py` yourself in a terminal and paste it there")
+    os.makedirs(os.path.join(base, "presenter"), exist_ok=True)
+    for k, wav, g, sig in todo:
+        print(f"generating the {k} clip ...")
+        wavespeed_avatar(portrait, wav, g, res, key)
+        with open(g + ".sig", "w") as fh:
+            fh.write(sig)
+        print("saved", g)
+    print("done: run reel.py build (or make) again to put the presenter into the reel")
+
+
 # ---------- page ----------
 
 def build_teach(spec, base, brand, work, voice):
@@ -151,6 +346,14 @@ def build_teach(spec, base, brand, work, voice):
     n = len(pts)
 
     # scene boundaries: each scene starts just before its first line
+    vo = mix_voice(T, total, work)
+    pres = {}
+    if spec.get("presenter"):
+        if vo:
+            name = os.path.basename(work)[:-len("_project")] if os.path.basename(work).endswith("_project") else os.path.basename(work)
+            pres = presenter_clips(spec, base, work, name, cut_presenter_audio(spec, work, T, total))
+        else:
+            print("NOTE  a presenter needs a voice track: skipped")
     order = ["hook", "p"] + (["bad"] if demo.get("bad") else []) + (["good"] if demo.get("good") else []) + ["cta"]
     sec_start = {"hook": 0.0, "p": round(by["p1"]["start"] - 0.1, 2)}
     for k in ("bad", "good", "cta"):
@@ -165,8 +368,14 @@ def build_teach(spec, base, brand, work, voice):
     # S1 hook
     h = spec["hook"]
     e1 = nxt["hook"]
-    hrel, hvid = prep(h.get("media"), base, work, "hook", e1)
-    top.append(media_el(hrel, hvid, "hookvid", 0, e1, 680))
+    if pres.get("hook"):
+        hrel, hvid = None, False
+        top.append(f'<video id="phook" class="pres clip" data-layout-allow-overflow src="{pres["hook"]}" muted playsinline data-start="0" data-duration="{e1:.2f}" data-track-index="1"></video>')
+        top.append(f'<div id="fhook" class="pfade clip" data-start="0" data-duration="{e1:.2f}" data-track-index="2"></div>')
+        js.append(f'      tl.fromTo("#phook", {{ scale: 1 }}, {{ scale: 1.04, duration: {e1:.2f}, ease: "none", transformOrigin: "50% 30%" }}, 0);')
+    else:
+        hrel, hvid = prep(h.get("media"), base, work, "hook", e1)
+        top.append(media_el(hrel, hvid, "hookvid", 0, e1, 680))
     has2 = bool(h.get("title2"))
     t1 = fit_size(h["title"], 124 if has2 else 150)
     t2 = fit_size(h["title2"], 156) if has2 else 0
@@ -174,9 +383,9 @@ def build_teach(spec, base, brand, work, voice):
     lab = f'<div id="hlab" class="badge" style="left:{LEFT + 4}px;top:684px;background:rgba(0,21,32,.94);color:#fff;font-size:32px;">{rich(h["media_label"])}</div>' if h.get("media_label") and hrel else ""
     then = ""
     if h.get("then"):
-        then += f'<div id="hth1" class="title" style="top:306px;font-size:{fit_size(h["then"], 110)}px;opacity:0;">{rich(h["then"])}</div>'
+        then += f'<div id="hth1" class="title" style="top:306px;font-size:{fit_size(h["then"], 110)}px;opacity:0;">{rich_big(h["then"])}</div>'
     if h.get("then2"):
-        then += f'<div id="hth2" class="title" style="top:440px;font-size:{fit_size(h["then2"], 124)}px;opacity:0;">{rich(h["then2"])}</div>'
+        then += f'<div id="hth2" class="title" style="top:440px;font-size:{fit_size(h["then2"], 124)}px;opacity:0;">{rich_big(h["then2"])}</div>'
     scenes.append(f'''      <div id="s1" class="scene clip" data-start="0" data-duration="{e1:.2f}" data-track-index="0" data-track-kind="graphics">
         <div id="h1a" class="title" style="top:{306 if has2 else 360}px;font-size:{t1}px;text-shadow:0 4px 20px rgba(0,0,0,.5);">{rich(h["title"])}</div>
         {f'<div id="h1b" class="title y" style="top:446px;font-size:{t2}px;text-shadow:0 6px 26px rgba(0,0,0,.55);">{rich(h["title2"])}</div>' if has2 else ""}
@@ -315,10 +524,17 @@ def build_teach(spec, base, brand, work, voice):
     kw = c.get("keyword", "")
     kw_w = type_width(kw, 44)
     logo = f'<img id="clogo" src="{logo_rel}" alt="" style="position:absolute;left:200px;top:850px;width:680px;height:185px;object-fit:contain;" />' if logo_rel else ""
+    pc_end = None
+    if pres.get("cta"):
+        pc_end = presenter_windows(T, total)["cta"][1]
+        top.append(f'<video id="pcta" class="pres clip" data-layout-allow-overflow src="{pres["cta"]}" muted playsinline data-start="{s:.2f}" data-duration="{pc_end - s:.2f}" data-track-index="1"></video>')
+        top.append(f'<div id="fcta" class="pfade clip" data-start="{s:.2f}" data-duration="{pc_end - s:.2f}" data-track-index="2"></div>')
+        js.append(f'''      tl.fromTo("#pcta", {{ opacity: 0, scale: 1.03 }}, {{ opacity: 1, scale: 1, duration: 0.3, ease: E, transformOrigin: "50% 30%" }}, {s:.2f});
+      tl.to("#pcta", {{ opacity: 0, duration: 0.3 }}, {pc_end - 0.3:.2f});''')
     scenes.append(f'''      <div id="s5" class="scene clip" data-start="{s:.2f}" data-duration="{total - s:.2f}" data-track-index="0" data-track-kind="graphics">
         <div id="ca" class="title" style="top:310px;font-size:{fit_size(c["title"], 100)}px;">{rich(c["title"])}</div>
         {f'<div id="cb" class="title" style="top:448px;font-size:{fit_size(c["sub"], 62)}px;font-weight:700;">{rich(c["sub"])}</div>' if c.get("sub") else ""}
-        <div id="cbox" style="position:absolute;left:150px;top:620px;width:780px;height:110px;border-radius:999px;background:#fff;display:flex;align-items:center;padding:0 40px;color:#1b2533;font-size:44px;font-weight:700;">
+        <div id="cbox" style="position:absolute;left:150px;top:{1130 if pres.get("cta") else 620}px;{"box-shadow:0 16px 40px rgba(0,0,0,.45);" if pres.get("cta") else ""}width:780px;height:110px;border-radius:999px;background:#fff;display:flex;align-items:center;padding:0 40px;color:#1b2533;font-size:44px;font-weight:700;">
           <span id="ctype" style="white-space:nowrap;overflow:hidden;display:inline-block;width:0;">{html.escape(kw)}</span>
           <span style="margin-left:auto;color:#3b82f6;font-size:36px;">{html.escape(c.get("send", "发送" if cjk else "Send"))}</span>
         </div>
@@ -330,7 +546,7 @@ def build_teach(spec, base, brand, work, voice):
     if c.get("sub"):
         js.append(f'      tl.fromTo("#cb", {{ opacity: 0, y: 20 }}, {{ opacity: 1, y: 0, duration: 0.35, ease: E }}, {s + 0.4:.2f});')
     if logo:
-        js.append(f'      tl.fromTo("#clogo", {{ opacity: 0, y: 80, scale: 0.9 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.6)" }}, {s + 1.8:.2f});')
+        js.append(f'      tl.fromTo("#clogo", {{ opacity: 0, y: 80, scale: 0.9 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.6)" }}, {(pc_end - 0.1) if pc_end else (s + 1.8):.2f});')
 
     # subtitles: the demo "caption"s by default (titles already say the rest); "subtitles": "all" puts every line on screen
     if spec.get("subtitles") == "all":
@@ -348,7 +564,6 @@ def build_teach(spec, base, brand, work, voice):
     elif spec.get("subtitles") == "none":
         caps.clear()
 
-    vo = mix_voice(T, total, work)
     audio = f'      <audio id="vo" class="clip" src="{vo}" data-start="0" data-duration="{total}" data-track-index="9"></audio>' if vo else ""
     bg = brand.get("bg", "#002330")
     vals = {"LANG": "zh-CN" if cjk else spec.get("lang", "en"), "FONT_FACE": font_face, "FONT_LINK": font_link, "FONT": font, "BG": bg,
@@ -365,3 +580,11 @@ def build_teach(spec, base, brand, work, voice):
         json.dump({"total": total, "scenes": S, "lines": [{k2: x[k2] for k2 in ("beat", "text", "start", "end")} for x in T]},
                   fh, ensure_ascii=False, indent=1)
     return total, T
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if len(a) >= 2 and a[0] == "presenter":
+        cmd_presenter(a[1], "--go" in a[2:])
+    else:
+        sys.exit(__doc__)
