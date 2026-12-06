@@ -7,8 +7,9 @@
   python3 scripts/reel.py history reel.json         # footage-rotation check against the last reels
 
 The assistant writes reel.json from the user's one sentence (see SKILL.md "Reels from one sentence"); this script does the
-rest. Format so far: "mistake_fix" (hook, 1-3 mistake -> fix pairs on two phones, optional solution card, typed-comment
-end card with the logo). Text is plain; wrap a word in [brackets] to colour it with the brand accent.
+rest. Formats: "mistake_fix" (hook, 1-3 mistake -> fix pairs on two phones, optional solution card) and "steps" (hook with
+the checklist, 3-6 numbered steps with progress dots, a media box, tags and a check stamp, optional recap card). Both end
+on the typed-comment end card with the logo. Text is plain; wrap a word in [brackets] to colour it with the brand accent.
 
 Voice is optional. "voice": {"provider": "minimax", "voice_id": "...", "speed": 1.0} uses the MiniMax speech API with the
 key in the MINIMAX_API_KEY environment variable (never printed or written anywhere). Without a voice the scenes are timed
@@ -23,7 +24,7 @@ from common import ffmpeg, info
 from motion import HF_VERSION, _expose
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEMPLATES = {"mistake_fix": "reel_mistake_fix"}
+TEMPLATES = {"mistake_fix": "reel_mistake_fix", "steps": "reel_steps"}
 SAFE = (120, 960, 288, 1248)          # IG safe band: x 120-960, y 288-1248
 ROTATION_WINDOW = 5                   # warn when a footage file was used in any of the last N reels
 X_SVG = '<svg viewBox="0 0 40 40"><path d="M11 11 L29 29 M29 11 L11 29" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/></svg>'
@@ -49,9 +50,15 @@ def load(spec_path):
         with open(bp, encoding="utf-8") as fh:
             brand = json.load(fh)
         brand["_dir"] = os.path.dirname(bp)
-    ms = spec.get("mistakes") or []
-    if not 1 <= len(ms) <= 3:
+    if fmt == "mistake_fix" and not 1 <= len(spec.get("mistakes") or []) <= 3:
         sys.exit("mistake_fix needs 1 to 3 entries in \"mistakes\"")
+    if fmt == "steps":
+        st = spec.get("steps") or []
+        if not 3 <= len(st) <= 6:
+            sys.exit("steps needs 3 to 6 entries in \"steps\"")
+        for i, x in enumerate(st, 1):
+            if not x.get("title"):
+                sys.exit(f"step {i} needs a \"title\"")
     for k in ("hook", "cta"):
         if k not in spec:
             sys.exit(f"reel.json needs \"{k}\"")
@@ -84,7 +91,16 @@ def fit_size(s, max_px, width=840, lines=1):
 
 def lines_of(spec):
     """Voice lines in order, each tagged with the beat it belongs to."""
-    out = [("hook", spec["hook"].get("line") or plain(spec["hook"]["title"]) + "，" + plain(spec["hook"].get("sub", "")))]
+    h = spec["hook"]
+    if spec.get("format") == "steps":
+        out = [("hook", h.get("line") or "，".join(plain(x) for x in (h.get("kicker"), h["title"]) if x))]
+        for i, x in enumerate(spec["steps"], 1):
+            out.append((f"step{i}", x.get("line") or plain(x["title"]) + "，" + plain(x.get("sub", ""))))
+        if spec.get("recap"):
+            out.append(("recap", spec["recap"].get("line") or plain(spec["recap"]["title"])))
+        out.append(("cta", spec["cta"].get("line") or plain(spec["cta"]["title"])))
+        return out
+    out = [("hook", h.get("line") or plain(h["title"]) + "，" + plain(h.get("sub", "")))]
     for i, m in enumerate(spec["mistakes"], 1):
         out.append((f"m{i}bad", m.get("line_bad") or plain(m["mistake"])))
         out.append((f"m{i}fix", m.get("line_fix") or plain(m["fix"])))
@@ -151,17 +167,18 @@ def make_voice(spec, work):
 # ---------- timing ----------
 
 def timeline(voice, spec):
-    gap = {"hook": 0.35, "bad": 0.25, "fix": 0.55, "solution": 0.4, "cta": 0.0}
+    gap = {"hook": 0.35, "bad": 0.25, "fix": 0.55, "solution": 0.4, "step": 0.3, "recap": 0.4, "cta": 0.0}
     t, T = 0.1, []
     for beat, text, wav, d in voice:
         T.append({"beat": beat, "text": text, "wav": wav, "start": round(t, 2), "end": round(t + d, 2)})
-        kind = "bad" if beat.endswith("bad") else "fix" if beat.endswith("fix") else beat
+        kind = "bad" if beat.endswith("bad") else "fix" if beat.endswith("fix") else "step" if beat.startswith("step") else beat
         t += d + gap.get(kind, 0.35)
     total = round(T[-1]["end"] + float(spec["cta"].get("hold", 1.6)), 2)
     return T, total
 
 
-def mix_voice(T, total, work):
+def mix_voice(T, total, work, ticks=()):
+    """Voice lines at their start times, plus a soft synthesised tick at each time in `ticks` (a step being checked)."""
     wavs = [x for x in T if x["wav"]]
     if not wavs:
         return None
@@ -169,8 +186,15 @@ def mix_voice(T, total, work):
     args = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y"]
     for x in wavs:
         args += ["-i", x["wav"]]
-    fl = "".join(f"[{i}:a]adelay={int(x['start']*1000)}|{int(x['start']*1000)}[a{i}];" for i, x in enumerate(wavs))
-    fl += "".join(f"[a{i}]" for i in range(len(wavs))) + f"amix=inputs={len(wavs)}:normalize=0,apad,atrim=0:{total}[o]"
+    fl = "".join(f"[{i}:a]aresample=48000,adelay={int(x['start']*1000)}|{int(x['start']*1000)}[a{i}];" for i, x in enumerate(wavs))
+    n = len(wavs)
+    for j, t in enumerate(ticks):
+        args += ["-f", "lavfi", "-i", "sine=frequency=1568:duration=0.09", "-f", "lavfi", "-i", "sine=frequency=2350:duration=0.09"]
+        a, b = n + 2 * j, n + 2 * j + 1
+        fl += (f"[{a}:a][{b}:a]amix=inputs=2:normalize=0,afade=t=in:d=0.004,afade=t=out:st=0.012:d=0.078:curve=exp,"
+               f"volume=0.22,aresample=48000,adelay={int(t*1000)}|{int(t*1000)}[t{j}];")
+    fl += ("".join(f"[a{i}]" for i in range(n)) + "".join(f"[t{j}]" for j in range(len(ticks)))
+           + f"amix=inputs={n + len(ticks)}:normalize=0,apad,atrim=0:{total}[o]")
     subprocess.run(args + ["-filter_complex", fl, "-map", "[o]", "-ar", "48000", "-ac", "2", out], check=True)
     return "assets/vo/vo.wav"
 
@@ -247,33 +271,9 @@ def chunk(text, cjk):
     return out
 
 
-def build_page(spec, base, brand, work, voice):
-    T, total = timeline(voice, spec)
-    by = {x["beat"]: x for x in T}
-    cjk = spec.get("lang", "zh") == "zh"
-    accent = brand.get("accent", "#FFF000")
-    page = open(os.path.join(ROOT, "motion", TEMPLATES[spec.get("format", "mistake_fix")], "index.html"), encoding="utf-8").read()
-
-    font_face, font, font_link = "", DEFAULT_FONT, GOOGLE_FONT
-    ff = brand.get("cjk_font") if cjk else brand.get("font")
-    ff = ff or brand.get("font")
-    if ff and os.path.exists(os.path.join(brand.get("_dir", base), ff)):
-        dst = os.path.join(work, "assets", "fonts", os.path.basename(ff))
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(os.path.join(brand.get("_dir", base), ff), dst)
-        font_face = f'      @font-face {{ font-family: "BrandFont"; src: url("assets/fonts/{os.path.basename(ff)}"); font-weight: 100 900; }}'
-        font, font_link = '"BrandFont", sans-serif', ""
-
-    logo_rel = None
-    if brand.get("logo"):
-        lp = os.path.join(brand.get("_dir", base), brand["logo"])
-        if os.path.exists(lp):
-            logo_rel = "assets/img/logo" + os.path.splitext(lp)[1].lower()
-            os.makedirs(os.path.join(work, "assets", "img"), exist_ok=True)
-            shutil.copy2(lp, os.path.join(work, logo_rel))
-
-    scenes, goods, js, caps = [], [], [], []
-    starts = [x["start"] for x in T]
+def _mistake_fix(spec, base, brand, work, T, by, cjk, accent):
+    """Hook on a phone, 1-3 mistake -> fix pairs on two phones, optional solution card."""
+    scenes, goods, js = [], [], []
 
     # S1 hook
     h = spec["hook"]
@@ -364,6 +364,185 @@ def build_page(spec, base, brand, work, voice):
         for k in range(1, len(rows) + 1):
             js.append(f'      tl.fromTo("#r{k}", {{ opacity: 0, x: -30 }}, {{ opacity: 1, x: 0, duration: 0.25, ease: E }}, {s} + {0.8 + (k - 1) * 0.35:.2f});')
 
+    return scenes, goods, js, []
+
+
+def blurred_bg(rel, work, name):
+    """A dark, blurred full-frame background made from a still in the project; returns the relative path."""
+    if not rel:
+        return None
+    out_rel = f"assets/media/{name}.jpg"
+    vf = ("scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=18:2,scale=1080:1920,"
+          "eq=brightness=-0.12:saturation=0.8")
+    subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", os.path.join(work, rel), "-vf", vf,
+                    "-frames:v", "1", "-q:v", "3", os.path.join(work, out_rel)], check=True)
+    return out_rel
+
+
+MT, MH = 604, 626        # steps: media box top and height (840 wide at x 120), inside the IG safe band
+
+
+def _steps(spec, base, brand, work, T, by, cjk, accent):
+    """Hook with the checklist, then one scene per step: progress dots, title, media box, tags, check stamp; optional recap."""
+    scenes, goods, js, ticks = [], [], [], []
+    steps = spec["steps"]
+    n = len(steps)
+    after = "recap" if spec.get("recap") else "cta"
+
+    # S1 hook: kicker + big title over a blurred frame of the first step, then the empty checklist slides in
+    h = spec["hook"]
+    s_end = round(by["step1"]["start"] - 0.1, 2)
+    hsrc = h.get("media") or next((x.get("media") for x in steps if x.get("media")), None)
+    hbg = blurred_bg(still(hsrc, base, work, "hook_src"), work, "hook_bg") if hsrc else None
+    pitch = min(102, int(560 / n))
+    rows = "".join(
+        f'<div class="hrow" style="top:{22 + i * pitch}px;height:{pitch - 12}px;"><div class="hbox"></div>'
+        f'<span class="hn">{i + 1:02d}</span><span class="hl" style="font-size:{fit_size(x["title"], 56, 520)}px;">{rich(x["title"])}</span></div>'
+        for i, x in enumerate(steps))
+    kick = ""
+    if h.get("kicker"):
+        kick = (f'<div id="hk" class="title" style="top:300px;font-size:{fit_size(h["kicker"], 92)}px;'
+                f'text-shadow:0 4px 20px rgba(0,0,0,.5);">{rich(h["kicker"])}</div>')
+    if hbg:
+        goods.append(
+            f'      <img id="hookbg" class="clip" src="{hbg}" alt="" data-start="0" data-duration="{s_end:.2f}" data-track-index="1" '
+            f'style="position:absolute;left:0;top:0;width:1080px;height:1920px;" />\n'
+            f'      <div id="hookdim" class="clip" data-start="0" data-duration="{s_end:.2f}" data-track-index="2" '
+            f'style="position:absolute;left:0;top:0;width:1080px;height:1920px;'
+            f'background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.3) 45%,rgba(0,0,0,.6) 100%);"></div>')
+        js.append(f'      tl.fromTo("#hookbg", {{ scale: 1.0 }}, {{ scale: 1.1, duration: {s_end}, ease: "none" }}, 0);')
+    ht_top = 410 if kick else 330
+    scenes.append(
+        f'      <div id="s1" class="scene clip" data-start="0" data-duration="{s_end:.2f}" data-track-index="0" data-track-kind="graphics">\n'
+        f'        {kick}\n'
+        f'        <div id="ht" class="title" style="top:{ht_top}px;font-size:{fit_size(h["title"], 150)}px;'
+        f'text-shadow:0 6px 26px rgba(0,0,0,.55);">{rich(h["title"])}</div>\n'
+        f'        <div id="hc" class="hcard" style="height:{44 + n * pitch}px;">{rows}</div>\n'
+        f'      </div>')
+    title_at = round(min(1.2, max(0.5, (by["hook"]["end"] - by["hook"]["start"]) * 0.45)), 2) if kick else 0.0
+    if kick:
+        js.append('      tl.fromTo("#hk", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: E }, 0);')
+    js.append(f'      tl.fromTo("#ht", {{ opacity: 0, scale: 1.4 }}, {{ opacity: 1, scale: 1, duration: 0.4, ease: B }}, {title_at});')
+    js.append('      tl.fromTo("#hc", { opacity: 0, y: 80 }, { opacity: 1, y: 0, duration: 0.4, ease: E }, 0.25);')
+    js.append('      tl.fromTo("#hc .hrow", { opacity: 0, x: 70 }, { opacity: 1, x: 0, duration: 0.3, stagger: 0.12, ease: E }, 0.4);')
+    js.append(f'      tl.to("#hc .hbox", {{ borderColor: "{accent}", duration: 0.15, stagger: 0.07 }}, {round(title_at + 0.45, 2)});')
+
+    # progress dots over all step scenes
+    p0, p1 = s_end, round(by[after]["start"] - 0.1, 2)
+    dots = "".join(f'<div class="dot" id="dot{i}"><span class="dn" id="dn{i}">{i}</span>'
+                   f'<span class="dn" id="dk{i}" style="opacity:0;">✓</span></div>' for i in range(1, n + 1))
+    goods.append(f'      <div id="prog" class="clip" data-start="{p0:.2f}" data-duration="{p1 - p0:.2f}" data-track-index="7">'
+                 f'<div class="dots" id="dots">{dots}</div></div>')
+    js.append(f'      tl.fromTo("#dots", {{ opacity: 0, y: -20 }}, {{ opacity: 1, y: 0, duration: 0.3, ease: E }}, {p0});')
+
+    for i, x in enumerate(steps, 1):
+        line = by[f"step{i}"]
+        s = round(line["start"] - 0.1, 2)
+        e = round(by[f"step{i + 1}" if i < n else after]["start"] - 0.1, 2)
+        stamp = round(max(line["start"] + 0.6, line["end"] - 0.35), 2)
+        ticks.append(stamp)
+        rel, vid = media(x.get("media"), base, work, f"step{i}")
+        fit = "contain" if x.get("fit") == "contain" else "cover"
+        if rel and vid:
+            vtag = media_tag(rel, True, s, e - s, f"v{i}", cls="", track=3, media_start=x.get("media_start", 0))
+            vtag = vtag.replace("<video ", f'<video style="object-fit:{fit};" ', 1)
+            goods.append(f'      <div id="mv{i}" class="mwrap" style="opacity:0;">{vtag}</div>')
+            inner = f'<div id="m{i}" class="media" style="background:transparent;"></div>'
+            js.append(f'      tl.fromTo("#mv{i}", {{ opacity: 0, y: 60 }}, {{ opacity: 1, y: 0, duration: 0.4, ease: E }}, {s} + 0.12);')
+            js.append(f'      tl.set("#mv{i}", {{ opacity: 0 }}, {e});')
+        elif rel:
+            inner = (f'<div id="m{i}" class="media"><img id="m{i}i" src="{rel}" alt="" '
+                     f'style="width:100%;height:100%;object-fit:{fit};" /></div>')
+            js.append(f'      tl.fromTo("#m{i}i", {{ scale: 1.0 }}, {{ scale: 1.06, duration: {e - s:.2f}, ease: "none" }}, {s});')
+        else:
+            inner = f'<div id="m{i}" class="media"><div class="bignum">{i:02d}</div></div>'
+        tags = x.get("tags") or []
+        tag_html = ""
+        if tags:
+            tag_html = (f'<div class="tags" style="top:{MT + MH - 112}px;">'
+                        + "".join(f'<span id="g{i}_{k}" class="tag">{rich(t)}</span>' for k, t in enumerate(tags)) + "</div>")
+        sub = ""
+        if x.get("sub"):
+            sub = f'<div id="u{i}" class="title sub" style="top:507px;font-size:{fit_size(x["sub"], 56)}px;">{rich(x["sub"])}</div>'
+        scenes.append(
+            f'      <div id="s{i + 1}" class="scene clip" data-start="{s:.2f}" data-duration="{e - s:.2f}" data-track-index="0" data-track-kind="graphics">\n'
+            f'        <div id="t{i}" class="title" style="top:372px;font-size:{fit_size(x["title"], 112)}px;">{rich(x["title"])}</div>\n'
+            f'        {sub}\n        {inner}\n        {tag_html}\n'
+            f'        <div id="st{i}" class="stamp">{OK_SVG}</div>\n'
+            f'      </div>')
+        js.append(f'      tl.to("#dot{i}", {{ backgroundColor: "{accent}", borderColor: "{accent}", color: "#13213a", scale: 1.12, duration: 0.25, ease: B }}, {s} + 0.05);')
+        js.append(f'      tl.fromTo("#t{i}", {{ opacity: 0, scale: 1.25 }}, {{ opacity: 1, scale: 1, duration: 0.35, ease: "back.out(1.8)" }}, {s} + 0.08);')
+        js.append(f'      tl.fromTo("#m{i}", {{ opacity: 0, y: 60 }}, {{ opacity: 1, y: 0, duration: 0.4, ease: E }}, {s} + 0.12);')
+        js.append(f'      tl.fromTo("#st{i}", {{ opacity: 0, scale: 2.2, rotation: -25 }}, {{ opacity: 1, scale: 1, rotation: 0, duration: 0.3, ease: "back.out(2.5)" }}, {stamp});')
+        js.append(f'      tl.set("#dn{i}", {{ opacity: 0 }}, {stamp});')
+        js.append(f'      tl.set("#dk{i}", {{ opacity: 1 }}, {stamp});')
+        js.append(f'      tl.to("#dot{i}", {{ backgroundColor: "rgba(0,0,0,0)", borderColor: "#3ddc84", color: "#3ddc84", scale: 1, duration: 0.2 }}, {stamp});')
+        if sub:
+            js.append(f'      tl.fromTo("#u{i}", {{ opacity: 0, y: 20 }}, {{ opacity: 1, y: 0, duration: 0.3, ease: E }}, {s} + 0.3);')
+        span = max(0.4, stamp - line["start"] - 0.3)
+        for k in range(len(tags)):
+            at = round(line["start"] + 0.3 + span * k / max(1, len(tags)), 2)
+            js.append(f'      tl.fromTo("#g{i}_{k}", {{ opacity: 0, y: 30 }}, {{ opacity: 1, y: 0, duration: 0.3, ease: B }}, {at});')
+
+    # recap card (optional): every step ticked
+    if spec.get("recap"):
+        r = spec["recap"]
+        s = round(by["recap"]["start"] - 0.1, 2)
+        e = round(by["cta"]["start"] - 0.1, 2)
+        rp = min(110, int(560 / n))
+        rrows = "".join(
+            f'<div class="rrow" style="top:{24 + k * rp}px;height:{rp - 14}px;"><span class="rbox">{OK_SVG}</span>'
+            f'<span class="rl">{rich(x["title"])}</span><span class="rd">{rich(x.get("recap") or x.get("sub", ""))}</span></div>'
+            for k, x in enumerate(steps))
+        rsub = ""
+        if r.get("sub"):
+            rsub = f'<div id="rs" class="title" style="top:490px;font-size:{fit_size(r["sub"], 64)}px;font-weight:800;">{rich(r["sub"])}</div>'
+        scenes.append(
+            f'      <div id="srec" class="scene clip" data-start="{s:.2f}" data-duration="{e - s:.2f}" data-track-index="0" data-track-kind="graphics">\n'
+            f'        <div id="rt" class="title" style="top:330px;font-size:{fit_size(r["title"], 130)}px;">{rich(r["title"])}</div>\n'
+            f'        {rsub}\n'
+            f'        <div id="rc" class="rcard" style="height:{48 + n * rp}px;">{rrows}</div>\n'
+            f'      </div>')
+        js.append(f'      tl.fromTo("#rt", {{ opacity: 0, scale: 1.3 }}, {{ opacity: 1, scale: 1, duration: 0.35, ease: B }}, {s} + 0.08);')
+        js.append(f'      tl.fromTo("#rc", {{ opacity: 0, y: 80 }}, {{ opacity: 1, y: 0, duration: 0.4, ease: E }}, {s} + 0.2);')
+        js.append(f'      tl.fromTo("#rc .rrow", {{ opacity: 0, x: -40 }}, {{ opacity: 1, x: 0, duration: 0.25, stagger: 0.1, ease: E }}, {s} + 0.4);')
+        if rsub:
+            js.append(f'      tl.fromTo("#rs", {{ opacity: 0, y: 20 }}, {{ opacity: 1, y: 0, duration: 0.3, ease: E }}, {s} + 0.3);')
+    return scenes, goods, js, ticks
+
+
+FORMATS = {"mistake_fix": _mistake_fix, "steps": _steps}
+
+
+def build_page(spec, base, brand, work, voice):
+    T, total = timeline(voice, spec)
+    by = {x["beat"]: x for x in T}
+    cjk = spec.get("lang", "zh") == "zh"
+    accent = brand.get("accent", "#FFF000")
+    fmt = spec.get("format", "mistake_fix")
+    page = open(os.path.join(ROOT, "motion", TEMPLATES[fmt], "index.html"), encoding="utf-8").read()
+
+    font_face, font, font_link = "", DEFAULT_FONT, GOOGLE_FONT
+    ff = brand.get("cjk_font") if cjk else brand.get("font")
+    ff = ff or brand.get("font")
+    if ff and os.path.exists(os.path.join(brand.get("_dir", base), ff)):
+        dst = os.path.join(work, "assets", "fonts", os.path.basename(ff))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(os.path.join(brand.get("_dir", base), ff), dst)
+        font_face = f'      @font-face {{ font-family: "BrandFont"; src: url("assets/fonts/{os.path.basename(ff)}"); font-weight: 100 900; }}'
+        font, font_link = '"BrandFont", sans-serif', ""
+
+    logo_rel = None
+    if brand.get("logo"):
+        lp = os.path.join(brand.get("_dir", base), brand["logo"])
+        if os.path.exists(lp):
+            logo_rel = "assets/img/logo" + os.path.splitext(lp)[1].lower()
+            os.makedirs(os.path.join(work, "assets", "img"), exist_ok=True)
+            shutil.copy2(lp, os.path.join(work, logo_rel))
+
+    scenes, goods, js, ticks = FORMATS[fmt](spec, base, brand, work, T, by, cjk, accent)
+    caps = []
+
     # end card: CTA title, typed comment box with the keyword, logo
     c = spec["cta"]
     s = round(by["cta"]["start"] - 0.15, 2)
@@ -388,7 +567,7 @@ def build_page(spec, base, brand, work, voice):
         js.append(f'      tl.fromTo("#celogo", {{ opacity: 0, y: 80, scale: 0.9 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.6)" }}, {s} + 1.9);')
 
     # subtitles: only where no big title already says the line (solution and CTA), unless "subtitles": "all"
-    subs_for = {x["beat"] for x in T} if spec.get("subtitles") == "all" else {"solution", "cta"}
+    subs_for = {x["beat"] for x in T} if spec.get("subtitles") == "all" else ({"solution", "cta"} if fmt == "mistake_fix" else set())
     k = 0
     for j, x in enumerate(T):
         if x["beat"] not in subs_for or spec.get("subtitles") == "none":
@@ -405,7 +584,7 @@ def build_page(spec, base, brand, work, voice):
             caps.append(f'        <div id="k{k}" class="cap clip" data-start="{t:.2f}" data-duration="{e2 - t:.2f}" data-track-index="6">{html.escape(ptxt)}</div>')
             t += d
 
-    vo = mix_voice(T, total, work)
+    vo = mix_voice(T, total, work, ticks)
     audio = f'      <audio id="vo" class="clip" src="{vo}" data-start="0" data-duration="{total}" data-track-index="9"></audio>' if vo else ""
     bg = brand.get("bg", "#002330")
     vals = {"LANG": "zh-CN" if cjk else spec.get("lang", "en"), "FONT_FACE": font_face, "FONT_LINK": font_link, "FONT": font, "BG": bg,
@@ -504,8 +683,9 @@ def fingerprint(path):
 
 def footage(spec, base):
     files = [spec["hook"].get("media"), (spec.get("solution") or {}).get("media")]
-    for m in spec["mistakes"]:
+    for m in spec.get("mistakes") or []:
         files += [m.get("bad"), m.get("good")]
+    files += [x.get("media") for x in spec.get("steps") or []]
     return [f for f in files if f and os.path.exists(os.path.join(base, f))]
 
 
@@ -557,7 +737,7 @@ def cmd_build(spec_path):
 def cmd_make(spec_path):
     spec, base, brand, name, out, work, total, voice = cmd_build(spec_path)
     T = json.load(open(os.path.join(work, "timing.json"), encoding="utf-8"))["lines"]
-    first_fix = next(x["start"] for x in T if x["beat"] == "m1fix")
+    first_fix = next(x["start"] for x in T if x["beat"] in ("m1fix", "step1"))
     if not 15 <= total <= 35:
         print(f"WARN  length {total}s is outside 15-35 s for a Reel: shorten or add lines")
     raw = os.path.join(work, "raw.mp4")
@@ -581,7 +761,9 @@ def cmd_make(spec_path):
         r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
         print("cover:", cv if r.returncode == 0 else "not made (" + (r.stderr or r.stdout).strip()[-200:] + ")")
     else:
-        at = (cover or {}).get("at", 0.6)            # the hook title is fully on screen by 0.35 s
+        hook_end = next(x["end"] for x in T if x["beat"] == "hook")
+        # mistake_fix: the hook title is fully on screen by 0.35 s; steps: kicker, big title and the whole checklist by about 2 s
+        at = (cover or {}).get("at", 0.6 if spec.get("format", "mistake_fix") == "mistake_fix" else round(min(2.2, hook_end), 2))
         r = subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", str(at), "-i", out, "-frames:v", "1", "-q:v", "2", cv])
         print("cover:", cv if r.returncode == 0 else "not made")
     print(("PASS " if ok else "CHECK FAILED ") + out)

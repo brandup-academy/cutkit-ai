@@ -12,3 +12,4 @@ rules/my-preferences.md
 .venv/
 .pip-install.log
 examples/reel_example/reel_history.json
+examples/reel_steps_example/reel_history.json

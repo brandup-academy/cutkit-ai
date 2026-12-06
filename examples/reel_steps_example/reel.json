@@ -1,0 +1,21 @@
+{
+  "format": "steps",
+  "brand": "../reel_example/brand.json",
+  "lang": "zh",
+  "hook": {"kicker": "一支 Reel 从零到发布", "title": "只要 [4] 步", "media": "../demo_assets/clip_a.mp4",
+           "line": "一支 Reel 从零到发布，只要四步。"},
+  "steps": [
+    {"title": "写脚本", "sub": "一个想法，一个钩子", "media": "../demo_assets/clip_a.mp4", "tags": ["钩子", "留言词"],
+     "line": "第一步，写脚本。一个想法，配一个钩子。"},
+    {"title": "配声音", "sub": "配音或音乐，二选一", "media": "../demo_assets/clip_b.mp4", "tags": ["配音", "音乐"],
+     "line": "第二步，配声音。配音或者音乐。"},
+    {"title": "剪辑", "sub": "动画、字幕、片尾卡", "media": "../demo_assets/clip_c.mp4", "tags": ["字幕", "片尾卡"],
+     "line": "第三步，剪辑。动画、字幕和片尾卡。"},
+    {"title": "检查", "sub": "响度、安全区、时长", "tags": ["-14 LUFS", "9:16"], "recap": "响度、安全区、时长都对",
+     "line": "第四步，检查。响度、安全区和时长都要对。"}
+  ],
+  "recap": {"title": "[先收藏]", "sub": "下次做片照着走", "line": "先收藏，下次做片照着走。"},
+  "cta": {"title": "留言[「剪片」]", "sub": "安装教程私讯发你", "keyword": "剪片", "line": "留言剪片，我把安装教程发给你。"},
+  "music": "../demo_assets/music.wav",
+  "out": "../out/reel_steps_example.mp4"
+}

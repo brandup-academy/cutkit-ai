@@ -269,6 +269,21 @@ checks += [("reel agent: example spec builds a HyperFrames project with hook, 3 
             and all(" " not in c or c.split(" ")[0] for c in chunk("Comment CUTKIT and I will send you the install guide today.", False))
             and "CUTKI" not in " ".join(c for c in chunk("Comment CUTKIT and I will send you the install guide today.", False) if "CUTKIT" not in c))]
 
+# reel agent, steps format: hook checklist, one scene per step with dots and stamp, recap, end card; videos sit outside the scenes
+ss = os.path.join(root, "examples", "reel_steps_example", "reel.json")
+sp = os.path.join(root, "examples", "out", "reel_steps_example_project")
+shutil.rmtree(sp, ignore_errors=True)
+sb = subprocess.run([sys.executable, os.path.join(here, "reel.py"), "build", ss], capture_output=True, text=True, encoding="utf-8", errors="replace")
+spage = open(os.path.join(sp, "index.html"), encoding="utf-8").read() if sb.returncode == 0 else ""
+stime = json.load(open(os.path.join(sp, "timing.json"), encoding="utf-8")) if sb.returncode == 0 else {"total": 0, "lines": []}
+sbeats = [x["beat"] for x in stime["lines"]]
+scene_html = "".join(re.findall(r'<div id="s\d" class="scene clip".*?\n      </div>', spage, re.S))
+checks += [("reel agent (steps): builds hook checklist, 4 step scenes, progress dots, recap and end card",
+            sb.returncode == 0 and all(f'id="{i}"' in spage for i in ("s1", "s2", "s5", "prog", "dot4", "st4", "srec", "sce")) and "{{" not in spage),
+           ("reel agent (steps): lines hook, step1-4, recap, cta; 15-35 s; videos outside timed scenes; no media -> big number",
+            sbeats == ["hook", "step1", "step2", "step3", "step4", "recap", "cta"] and 15 <= stime["total"] <= 35
+            and "<video" not in scene_html and 'class="mwrap"' in spage and 'class="bignum">04<' in spage)]
+
 have_whisper = bool(importlib.util.find_spec("faster_whisper"))
 if have_whisper:            # installed by default: at least make sure it loads on this computer
     lw = subprocess.run([sys.executable, "-c", "import faster_whisper"], capture_output=True, text=True, encoding="utf-8", errors="replace")

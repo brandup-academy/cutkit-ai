@@ -236,7 +236,7 @@ python3 scripts/reel.py build examples/reel_example/reel.json   # write the anim
 python3 scripts/reel.py make  examples/reel_example/reel.json   # render, loudness, IG check, cover
 ```
 
-The first format is **mistake → fix**: a hook, up to three mistakes shown on two phones (before with a red ✕, after with a green ✓), an optional solution card and an end card with a typed comment keyword and your logo. Colours, logo and font come from your brand kit. It warns when the same footage was used in one of your last five reels. Rendering needs Node.js 22+ and downloads HyperFrames and a headless Chrome on first use.
+The first format is **mistake → fix**: a hook, up to three mistakes shown on two phones (before with a red ✕, after with a green ✓), an optional solution card and an end card with a typed comment keyword and your logo. Colours, logo and font come from your brand kit. The second format is **steps**: a hook that lists 3-6 steps, then one scene per step with progress dots, a media box, tags and a check stamp, an optional "save this" recap card and the same end card (`examples/reel_steps_example/reel.json`). It warns when the same footage was used in one of your last five reels. Rendering needs Node.js 22+ and downloads HyperFrames and a headless Chrome on first use.
 
 ### Music and sound design
 `scripts/music.py` picks background music from your own library by tempo, energy, mood and licence, plans sound effects on cuts and cards, and makes a no-music version for posts where you add a trending sound inside the app. Tracks are tagged `commercial`, `social` or `unknown`; only `commercial` tracks are ever put into a file. It does not download music or know what is trending.
