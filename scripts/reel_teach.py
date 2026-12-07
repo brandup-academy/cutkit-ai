@@ -235,12 +235,14 @@ def presenter_clips(spec, base, work, name, audio):
     return out
 
 
-def _ws(method, url, key, body=None):
+def _ws(method, url, key, body=None, soft=False):
     req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
                                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
     try:
         r = json.load(urllib.request.urlopen(req, timeout=120))
     except Exception as e:                                     # never echo the request: it carries the key
+        if soft:                                               # a status check that fails is retried: the paid job keeps running
+            return {"status": "retry", "error": type(e).__name__}
         sys.exit(f"WaveSpeed request failed: {type(e).__name__}")
     return r.get("data", r)
 
@@ -257,11 +259,18 @@ def _ws_upload(path, key):
 def wavespeed_avatar(portrait, wav, out, res, key):
     task = _ws("POST", f"{WAVESPEED}/wavespeed-ai/longcat-avatar", key,
                {"image": _ws_upload(portrait, key), "audio": _ws_upload(wav, key), "resolution": res})
-    pid, wait = task["id"], 2
+    pid, wait, misses = task["id"], 2, 0
+    print(f"WaveSpeed job {pid} started (if this stops, the job still finishes on WaveSpeed: do not resubmit)")
     while True:
         time.sleep(wait)
         wait = min(wait * 1.5, 15)
-        r = _ws("GET", f"{WAVESPEED}/predictions/{pid}/result", key)
+        r = _ws("GET", f"{WAVESPEED}/predictions/{pid}/result", key, soft=True)
+        if r.get("status") == "retry":
+            misses += 1
+            if misses > 40:
+                sys.exit(f"WaveSpeed stopped answering about job {pid}; it may still finish there: do not resubmit")
+            continue
+        misses = 0
         if r.get("status") == "completed":
             urllib.request.urlretrieve(r["outputs"][0], out)
             return
