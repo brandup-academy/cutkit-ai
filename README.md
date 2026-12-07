@@ -136,18 +136,19 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 | `scripts/ad.py` | One-sentence ad: create the plan, check and quote, build |
 | `scripts/build.py` | Build a video from one project file |
 | `scripts/anim_text.py` | Animated text |
-| `scripts/captions.py` | Auto subtitles (optional) |
+| `scripts/captions.py` | Auto subtitles (optional); drops lines Whisper invents at the end such as "Thanks for watching" |
 | `scripts/motion.py` + `motion/` | Brand intro and outro (Python, or HyperFrames) |
 | `scripts/check.py` | Check a finished video: grid, stalls, loudness, speech; `--gate` is the fixed pass/fail quality gate |
 | `scripts/cover.py` | Cover thumbnail: best frame plus title, kept inside the profile-grid crop |
 | `scripts/post.py` | Social post captions per platform, checked against `rules/platforms.json` |
-| `scripts/teardown.py` | Take apart a reference video: frame sheets, transcript, cuts per 10 s, a `style.md` to follow |
+| `scripts/teardown.py` | Take apart a reference video: frame sheets, transcript, cuts per 10 s, a `style.md` to follow; shares/likes and hook position when given |
+| `scripts/review.py` | Review after posting: rates per video, best and worst, three changes for the next video |
 | `scripts/jumpcut.py` | Talking-head edit: silences and retakes out, frame-exact cuts, punch-ins, captions after the voice |
 | `scripts/reelcheck.py` | Reel health check: score the first 3 s, safe-zone text and pacing; room for 3 new hooks |
 | `scripts/spec.py` | Delivery spec (`check.py --spec ig`): size, fps, codecs, loudness, peak, length, black frames, safe zone |
 | `scripts/export.py` | Smaller copy for the web (`--web`, 720p) or under a size limit (`--max-mb 16`) |
 | `scripts/locate.py` | What is on screen at a given time of the finished video |
-| `scripts/vo.py` | Voiceover: segments, tighten pauses, fit to length, split into lines |
+| `scripts/vo.py` | Voiceover: script length before recording (5.2 Chinese characters/s), segments, tighten pauses, fit to length, split into lines |
 | `scripts/beats.py` | Music tempo, and cuts moved onto the beat |
 | `scripts/trim_idle.py` | Cut idle stretches out of a screen recording |
 | `install.sh` / `install.ps1` | One-command install for Mac/Linux and Windows |
@@ -173,7 +174,8 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 
 ## Reels: copy a style, cut a talking head, check before posting
 
-- **Reference teardown:** `teardown.py ref.mp4` measures a video you like (cuts per 10 s, shot length, when the first word comes, pace, loudness), writes frame sheets and a transcript, and sets up `style.md` for your assistant to finish from the frames and follow.
+- **Reference teardown:** `teardown.py ref.mp4` measures a video you like (cuts per 10 s, shot length, when the first word comes, pace, loudness), writes frame sheets and a transcript, and sets up `style.md` for your assistant to finish from the frames and follow. Give it the post's likes and shares and the second the hook lands, and it says whether the video spread by forwarding and when your hook should land.
+- **Review after posting:** type each posted video's numbers into `stats.csv`; `review.py report` compares rates (completion, swipe, shares, saves, follows) and ends with three changes for the next video, which `review.py next` prints before you plan it.
 - **Talking-head edit:** `jumpcut.py talk.mp4` plans the cut from the sound: silences out, restarted sentences dropped, cuts on whole frames, alternate parts 10% closer. You see the plan before anything is rendered. `--render --captions` adds captions timed to start just after the voice.
 - **Delivery spec and health check:** `check.py --spec ig` checks the file against what Reels expects; `reelcheck.py` scores the first 3 seconds, safe-zone text and pacing, and leaves room for three new hooks.
 
