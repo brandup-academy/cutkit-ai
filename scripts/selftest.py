@@ -68,7 +68,7 @@ sp = os.path.join(td, "stall.mp4")
 run(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=3", "-vf", "loop=loop=9:size=1:start=45,setpts=N/30/TB", "-c:v", "libx264", "-pix_fmt", "yuv420p", sp])
 st = stalls(sp)
 checks += [("stalls: a 0.3s stutter is detected", len(st) == 1 and abs(st[0][0] - 1.5) < 0.1 and 0.25 < st[0][1] < 0.4),
-           ("stalls: none in the demo", not stalls(out))]
+           ("stalls: none in the demo" + (f" (found {[(round(x, 2), round(y, 2)) for x, y in _demo_st]})" if (_demo_st := stalls(out)) else ""), not _demo_st)]
 
 def py(script, *args):
     return subprocess.run([sys.executable, os.path.join(here, script)] + [str(x) for x in args], capture_output=True, text=True, encoding="utf-8", errors="replace")
