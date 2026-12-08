@@ -106,8 +106,8 @@ def main():
         try:
             from captions import transcribe, chunk
             words, lang = transcribe(a.video, a.model, a.lang)
-        except SystemExit:
-            print("note: faster-whisper is not installed: no transcript")
+        except SystemExit as e:
+            print(f"note: no transcript ({e})")
     lines = []
     if words:
         from captions import chunk
