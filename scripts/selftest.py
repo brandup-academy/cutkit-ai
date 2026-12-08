@@ -357,6 +357,23 @@ checks += [("teach reel: example builds hook, 4 points, bad and good demo, end c
            ("teach reel: 11 lines in order, 15-35 s, text boxes start inside the safe band (y 288-1248)",
             len(ttime["lines"]) == 11 and [x["start"] for x in ttime["lines"]] == sorted(x["start"] for x in ttime["lines"])
             and 15 <= ttime["total"] <= 35 and bool(tops) and min(tops) >= 288 and max(tops) <= 1180)]
+# presenter quote with a MiniMax voice not made yet: the quote must not call MiniMax (it costs money before the user says yes)
+qs = os.path.join(root, "examples", "teach_example", "_quote_test.json")
+qspec = json.load(open(ts, encoding="utf-8"))
+qspec["voice"] = {"provider": "minimax", "voice_id": "test", "speed": 1.0}
+qspec["presenter"] = {"provider": "wavespeed", "portrait": "../reel_example/logo.svg", "res": "480p"}
+qspec["out"] = "../out/_quote_test.mp4"
+json.dump(qspec, open(qs, "w", encoding="utf-8"), ensure_ascii=False)
+qcode = ("import sys; sys.path.insert(0, sys.argv[1]); import reel, reel_teach\n"
+         "def paid(*a, **k): raise SystemExit('MiniMax was called')\n"
+         "reel.minimax_tts = paid\n"
+         "reel_teach.cmd_presenter(sys.argv[2], go=False)\n")
+qr = subprocess.run([sys.executable, "-c", qcode, here, qs], capture_output=True, text=True, encoding="utf-8", errors="replace")
+os.remove(qs)
+shutil.rmtree(os.path.join(root, "examples", "out", "_quote_test_project"), ignore_errors=True)
+checks += [("presenter quote: a voice not made yet is estimated, MiniMax is not called and nothing is spent",
+            qr.returncode == 0 and "MiniMax was called" not in qr.stdout + qr.stderr and "nothing was spent" in qr.stdout
+            and "US$" in qr.stdout)]
 kp = subprocess.run([sys.executable, os.path.join(here, "keys.py"), "set", "minimax"], input="not-a-key\n", capture_output=True,
                     text=True, encoding="utf-8", errors="replace")
 checks += [("keys: a key cannot be piped in by a program (only typed in a real terminal)", kp.returncode != 0 and "terminal" in kp.stderr)]

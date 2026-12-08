@@ -183,14 +183,45 @@ def compress_pauses(wav, keep=0.17, min_gap=0.2):
     os.replace(tmp, wav)
 
 
-def make_voice(spec, work):
-    """Returns [(beat, text, wav or None, seconds)]."""
+# speaking pace used to estimate a MiniMax line that has not been made yet (same as `vo.py estimate`)
+SPEECH_RATE_ZH, SPEECH_RATE_EN = 5.2, 2.6
+
+
+def _voice_sig(text, v):
+    return hashlib.sha1(json.dumps([text, v, v.get("pause", 0.17)], ensure_ascii=False).encode()).hexdigest()[:12]
+
+
+def voice_to_make(spec, work):
+    """MiniMax lines with no matching take saved in the project yet: [(line number, text)]. Making these costs money."""
+    v = spec.get("voice")
+    if not v or v.get("provider", "minimax") != "minimax":
+        return []
+    vdir = os.path.join(work, "assets", "vo")
+    todo = []
+    for i, (_, text) in enumerate(lines_of(spec), 1):
+        wav = os.path.join(vdir, f"l{i}.wav")
+        stamp = wav + ".sig"
+        if not (os.path.exists(wav) and os.path.exists(stamp) and open(stamp).read() == _voice_sig(text, v)):
+            todo.append((i, text))
+    return todo
+
+
+def spoken_seconds(text, speed=1.0):
+    """Estimated length of a line spoken by MiniMax, before it is made."""
+    secs = text_units(text) / SPEECH_RATE_ZH if is_cjk(text) else len(text.split()) / SPEECH_RATE_EN
+    return round(max(1.0, secs / max(0.5, speed)), 2)
+
+
+def make_voice(spec, work, estimate=False):
+    """Returns [(beat, text, wav or None, seconds)].
+    estimate=True never calls MiniMax: a line with no saved take gets wav None and an estimated length."""
     v = spec.get("voice")
     lang = spec.get("lang", "zh")
     out = []
     vdir = os.path.join(work, "assets", "vo")
     os.makedirs(vdir, exist_ok=True)
     lines = lines_of(spec)
+    made = []
     if v and v.get("provider") == "files" and len(v.get("files") or []) != len(lines):
         sys.exit(f"voice \"files\" needs one recording per spoken line ({len(lines)}), in this order:\n" +
                  "\n".join(f"  {i}. {t}" for i, (_, t) in enumerate(lines, 1)))
@@ -209,9 +240,13 @@ def make_voice(spec, work):
                 sys.exit("voice provider must be \"minimax\" or \"files\" (or leave voice out)")
             wav = os.path.join(vdir, f"l{i}.wav")
             pause = v.get("pause", 0.17)              # longest pause kept inside a line, in seconds; null keeps the TTS pauses
-            sig = hashlib.sha1(json.dumps([text, v, pause], ensure_ascii=False).encode()).hexdigest()[:12]
+            sig = _voice_sig(text, v)
             stamp = wav + ".sig"
             if not (os.path.exists(wav) and os.path.exists(stamp) and open(stamp).read() == sig):
+                if estimate:
+                    out.append((beat, text, None, spoken_seconds(text, float(v.get("speed", 1.0)))))
+                    continue
+                made.append(text)
                 boost = {"zh": "Chinese", "en": "English", "ms": "Malay"}.get(lang, "auto")
                 minimax_tts(text, wav, v.get("voice_id", DEFAULT_VOICE), float(v.get("speed", 1.0)), boost)
                 if pause is not None:
@@ -223,6 +258,10 @@ def make_voice(spec, work):
             # silent reel: reading time, about 4.5 Chinese characters or 2.6 English words per second, at least 1.2 s
             secs = max(1.2, text_units(text) / 4.5 if is_cjk(text) else len(text.split()) / 2.6)
             out.append((beat, text, None, round(secs, 2)))
+    if made:
+        # say so: MiniMax bills these characters, so nobody should report this run as free
+        print(f"NOTE  MiniMax speech made for {len(made)} line(s), {sum(len(t) for t in made)} characters "
+              "(MiniMax charges for these; saved takes are reused next time for free)")
     return out
 
 

@@ -280,7 +280,7 @@ def wavespeed_avatar(portrait, wav, out, res, key):
 
 def cmd_presenter(spec_path, go):
     """Quote (default) or generate (--go) the presenter clips for a reel spec."""
-    from reel import load, paths, make_voice
+    from reel import load, paths, make_voice, voice_to_make
     spec, base, _ = load(spec_path)
     name, _, work = paths(spec, base, spec_path)
     p = spec.get("presenter") or {}
@@ -293,7 +293,36 @@ def cmd_presenter(spec_path, go):
     if not os.path.exists(portrait):
         sys.exit(f"presenter portrait not found: {p['portrait']}")
     os.makedirs(work, exist_ok=True)
-    voice = make_voice(spec, work)
+    if not spec.get("voice"):
+        sys.exit("a presenter needs a voice: add \"voice\" to reel.json first (the lips follow the voice track)")
+    pending = voice_to_make(spec, work)
+    if pending:
+        # the voice is not made yet: quote from an estimated length so the quote itself never pays for speech
+        est = make_voice(spec, work, estimate=True)
+        T, total = timeline_teach(est, spec)
+        win = presenter_windows(T, total)
+        est_cost = 0.0
+        print(f"the voice is not made yet ({len(pending)} line(s), {sum(len(t) for _, t in pending)} characters for MiniMax):"
+              " clip lengths below are estimates with a 15% margin")
+        for k in presenter_scenes(spec):
+            if p.get(k):
+                print(f"{k:5s} uses your own clip {p[k]}")
+                continue
+            secs = win[k][1] - win[k][0]
+            if secs > PRES_MAX:
+                sys.exit(f"the {k} audio would be about {secs:.1f}s; the presenter service takes at most {PRES_MAX:.0f}s per clip")
+            billed = max(float(math.ceil(secs * 1.15)), PRES_MIN)
+            est_cost += billed * PRES_PRICE[res]
+            print(f"{k:5s} about {secs:5.2f}s of speech -> up to {billed:.0f}s at {res}: about US${billed * PRES_PRICE[res]:.2f}")
+        print(f"total: about US${est_cost:.2f} on WaveSpeed, plus MiniMax speech for the characters above."
+              " Check the current prices on the WaveSpeed and MiniMax pages.")
+        if not go:
+            print("quote only, nothing was spent (no speech made, no clip made). Add --go to make the voice and the clips.")
+            return
+        voice = make_voice(spec, work)
+    else:
+        est_cost = None
+        voice = make_voice(spec, work)
     if not voice[0][2]:
         sys.exit("a presenter needs a voice: add \"voice\" to reel.json first (the lips follow the voice track)")
     T, total = timeline_teach(voice, spec)
@@ -321,6 +350,9 @@ def cmd_presenter(spec_path, go):
     if not go:
         print("quote only, nothing was spent. Add --go to generate.")
         return
+    if est_cost is not None and cost > est_cost + 1e-9:
+        sys.exit(f"the voice came out longer than estimated: US${cost:.2f} against the US${est_cost:.2f} quoted. Nothing was sent"
+                 " to WaveSpeed. Show the user this price and run --go again if they agree (the voice is saved and is not paid for again).")
     key = get_key("WAVESPEED_API_KEY")
     if not key:
         sys.exit("no WaveSpeed key saved: run `python3 scripts/keys.py` yourself in a terminal and paste it there")
