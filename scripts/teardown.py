@@ -2,6 +2,7 @@
 """Reference teardown: take apart a video the user likes and write style.md, which later edits follow.
 
   python3 scripts/teardown.py ref.mp4 [--out ref_teardown/] [--lang zh] [--no-speech]
+                                [--likes 134 --shares 338 --views 9000 --saves 40 --comments 12] [--hook-at 6.0]
 
 Writes into the output folder:
   frames_first3s.jpg  the first 3 seconds at 4 frames per second, labelled (the hook is decided here)
@@ -15,6 +16,12 @@ first word is spoken, speaking pace, loudness. Not measurable by this script and
 in from the frame sheets, marked as such in style.md: caption size, position, colour and characters per line, the hook
 type, B-roll timing, colour grade, music style. Speech recognition hears words, not tone or music: anything about
 sound beyond loudness and pace is a guess, and style.md says so. Never copy the reference's footage, music or logos.
+
+Why it spread: the script cannot see a post's numbers. Type the counts shown under the post (--likes, --shares, and
+--views/--saves/--comments if shown) and style.md gets the share-to-like ratio: about 0.1-0.3 is a normal post carried by
+the feed; above 1 it spread because people sent it on, so every line must give a reason to forward it. Where the hook
+lands: style.md gives the first word and first cut as a share of the length; once you have found the hook line in the
+transcript, pass its time with --hook-at (a hook at 30% of a 21 s clip still works, the same hook at 76% is wasted).
 """
 import argparse, os, shutil, sys, tempfile
 from common import info, run
@@ -43,10 +50,44 @@ def sheet(video, out, t0, t1, fps, cols=6, height=300):
     finally:
         shutil.rmtree(td, ignore_errors=True)
 
+def pct(t, dur):
+    return f"{t:.1f} s ({t / dur:.0%} of the video)"
+
+def engagement_md(a, dur, first_word, cs):
+    """Why it spread (from counts the user typed) and where the hook lands, as a share of the length."""
+    out = "\n## Why it spread and where the hook lands\n"
+    if a.likes and a.shares is not None:
+        r = a.shares / a.likes
+        kind = ("spread by forwarding: people sent it to someone; every line must give a reason to forward it" if r > 1 else
+                "between feed and forwarding" if r > 0.3 else "a normal post carried by the feed")
+        out += f"- Shares / likes: {a.shares} / {a.likes} = {r:.2f}: {kind} (typed in from the post, not measured)\n"
+    else:
+        out += "- Shares / likes: not given (pass --likes and --shares from the post: above 1 means it spread by forwarding)\n"
+    if a.views:
+        for k in ("likes", "shares", "saves", "comments"):
+            v = getattr(a, k)
+            if v is not None:
+                out += f"- {k.capitalize()} per view: {v / a.views:.1%}\n"
+    if first_word is not None:
+        out += f"- First word at {pct(first_word, dur)}\n"
+    if cs:
+        out += f"- First cut at {pct(cs[0], dur)}\n"
+    if a.hook_at is not None:
+        late = a.hook_at / dur > 0.5
+        out += f"- Hook at {pct(a.hook_at, dur)} (given with --hook-at)" + ("  (late: in the back half, many viewers are gone before it)" if late else "") + "\n"
+        out += ("- Our edit: do not copy this timing; bring our hook into the first third of the video\n" if late else
+                f"- Our edit: land our hook by {a.hook_at:.1f} s, no later than {a.hook_at / dur:.0%} into the video\n")
+    else:
+        out += "- Hook at: (fill in from transcript.txt: the time of the line that makes people stay, and its share of the length)\n"
+    return out
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("video"); p.add_argument("--out"); p.add_argument("--lang"); p.add_argument("--model", default="small")
     p.add_argument("--no-speech", action="store_true", help="skip speech recognition")
+    for k in ("views", "likes", "shares", "saves", "comments"):
+        p.add_argument(f"--{k}", type=int, help=f"{k} shown under the post (typed in by you)")
+    p.add_argument("--hook-at", type=float, help="seconds at which the hook line is spoken or shown")
     a = p.parse_args()
     from check import cuts, lufs
     vi = info(a.video); dur = vi["duration"]
@@ -133,6 +174,7 @@ of the frames. Sound beyond loudness and pace was not heard: tone, music style a
 - Cut pace: about {(len(cs) / dur * 10) if cs else 0:.1f} cuts per 10 s
 """
     md += "- Captions: (copy the measured look above into card settings: font_size, y, line_gap, stroke)\n- Use our own footage, music and brand: copy the structure, never the content.\n"
+    md += engagement_md(a, dur, first_word, cs)
     with open(os.path.join(out, "style.md"), "w", encoding="utf-8") as fh:
         fh.write(md)
     print(f"teardown of {os.path.basename(a.video)} -> {out}/")

@@ -123,11 +123,13 @@ python3 scripts/build.py examples/fx_project.json
 | `scripts/ad.py` | 一句话广告：建方案、检查和报价、出片 |
 | `scripts/build.py` | 一键成片 |
 | `scripts/anim_text.py` | 动态文字 |
-| `scripts/captions.py` | 自动字幕（可选） |
+| `scripts/captions.py` | 自动字幕（可选）；去掉 Whisper 在片尾编出来的“字幕志愿者”“谢谢观看” |
 | `scripts/motion.py` + `motion/` | 品牌片头片尾（Python，或 HyperFrames） |
 | `scripts/check.py` | 检查成片：画面网格、卡顿、音量、配音 |
 | `scripts/locate.py` | 查成片某一秒是什么内容 |
-| `scripts/vo.py` | 配音：分段、缩短停顿、调长度、按句切开 |
+| `scripts/vo.py` | 配音：录之前估算文案时长（每秒 5.2 字）、分段、缩短停顿、调长度、按句切开 |
+| `scripts/teardown.py` | 拆参考视频：帧图、文字稿、每 10 秒几刀、`style.md`；给了数据还算分享/点赞比和钩子位置 |
+| `scripts/review.py` | 发布后复盘：每条视频的比率、最好和最差、下一条要改的 3 点 |
 | `scripts/beats.py` | 音乐节拍，剪辑点卡到拍子上 |
 | `scripts/trim_idle.py` | 剪掉录屏里的空档 |
 | `install.sh` / `install.ps1` | Mac/Linux 和 Windows 的一键安装 |
@@ -153,7 +155,8 @@ python3 scripts/build.py examples/fx_project.json
 
 ## Reels：拆片、口播剪辑、交付检查、体检
 
-- **拆片：** `teardown.py ref.mp4` 测量参考视频（每 10 秒几刀、镜头长度、第一句话出现时间、语速、响度），输出帧图和带时间的文字稿，并建立 `style.md`，由 AI 助手看帧图补完，之后的剪辑照着做。
+- **拆片：** `teardown.py ref.mp4` 测量参考视频（每 10 秒几刀、镜头长度、第一句话出现时间、语速、响度），输出帧图和带时间的文字稿，并建立 `style.md`，由 AI 助手看帧图补完，之后的剪辑照着做。给它点赞数、分享数和钩子出现的秒数，它会判断这条是不是靠转发传播，以及我们的钩子该在第几秒出现。
+- **发布后复盘：** 把每条已发视频的数据填进 `stats.csv`；`review.py report` 比较完播、划走、分享、收藏、涨粉这些比率，最后写出下一条要改的 3 点，规划下一条之前用 `review.py next` 读出来。
 - **口播自动剪辑：** `jumpcut.py talk.mp4` 按声音本身规划剪辑：去掉停顿、去掉重说的句子（NG）、每一刀落在整帧上、隔一段推近 10%。先给你看剪辑方案再渲染；`--render --captions` 加上在声音出现后 1–2 帧才出现的字幕。
 - **交付检查与体检：** `check.py --spec ig` 按 Reels 规格检查文件；`reelcheck.py` 给前 3 秒、安全区文字和节奏打分，并留位置写 3 个新开头。
 

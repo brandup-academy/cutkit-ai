@@ -5,10 +5,17 @@
   python3 scripts/vo.py tighten vo.wav out.wav [--max-pause 0.5]   # shorten every pause longer than max-pause
   python3 scripts/vo.py fit vo.wav out.wav --dur 12.0         # speed up or slow down (pitch kept) to last 12 s
   python3 scripts/vo.py split vo.wav --out-dir lines/         # one file per spoken line, plus lines.json
+  python3 scripts/vo.py estimate script.txt [--target 21]     # how long a script will run when spoken, before any voice is made
+  python3 scripts/vo.py rate take.wav script.txt              # measure the real pace of a voice take, to pass as --rate
 
 Silence is anything quieter than --noise (default -35 dB) for at least --min-silence seconds (default 0.25).
 `fit` only changes speed by up to 15% either way: more than that sounds unnatural, so it stops and says so.
 `split` writes lines.json ([{"file", "dur"}]) that can be turned into `voice` entries in a project file.
+`estimate` counts the script (one line per row; Chinese characters, or English words) and divides by a speaking pace:
+5.2 Chinese characters per second (MiniMax speech-2.x at speed 1.0-1.1, as measured in a WorkBuddy course, Dec 2026)
+or 2.6 English words per second. Latin words and numbers inside Chinese count as 1.5 characters. It is an estimate:
+`rate` measures your own voice or TTS take and prints the --rate to use. With --target it says how far off the script is
+and roughly how many characters to cut; aim within 2 s of the reference video's length.
 """
 import argparse, json, os, re, subprocess, sys
 from common import ffmpeg, info, run
@@ -83,6 +90,39 @@ def split(path, out_dir, noise=-35, min_gap=0.45):
         json.dump(lines, fh, indent=1)
     return lines
 
+ZH_RATE, EN_RATE, LATIN_IN_ZH = 5.2, 2.6, 1.5
+CJK_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+LATIN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9'%.\-]*")
+
+def script_lines(path):
+    with open(path, encoding="utf-8") as fh:
+        return [x.strip() for x in fh.read().splitlines() if x.strip()]
+
+def units(text):
+    """(amount, kind): Chinese characters ('zh', Latin words counted as 1.5) or English words ('en')."""
+    n_cjk = len(CJK_RE.findall(text)); n_lat = len(LATIN_RE.findall(CJK_RE.sub(" ", text)))
+    if n_cjk:
+        return n_cjk + LATIN_IN_ZH * n_lat, "zh"
+    return n_lat, "en"
+
+def estimate(lines, rate=None):
+    """Per line (text, amount, kind, seconds) and the total seconds, at `rate` units per second."""
+    out = []
+    for ln in lines:
+        n, kind = units(ln)
+        r = rate or (ZH_RATE if kind == "zh" else EN_RATE)
+        out.append((ln, n, kind, n / r))
+    return out, sum(x[3] for x in out)
+
+def measure_rate(audio, lines, noise=-35):
+    """Units per second over the take, from its first to its last spoken moment (pauses included, as in a finished reel)."""
+    segs = segments(audio, noise, 0.25)
+    if not segs:
+        sys.exit("no speech found in the take")
+    spoken = segs[-1][1] - segs[0][0]
+    total = sum(units(ln)[0] for ln in lines)
+    return total / spoken, spoken, total
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -90,7 +130,30 @@ def main():
     t = sub.add_parser("tighten"); t.add_argument("audio"); t.add_argument("out"); t.add_argument("--max-pause", type=float, default=0.5); t.add_argument("--noise", type=float, default=-35)
     f = sub.add_parser("fit"); f.add_argument("audio"); f.add_argument("out"); f.add_argument("--dur", type=float, required=True)
     sp = sub.add_parser("split"); sp.add_argument("audio"); sp.add_argument("--out-dir", required=True); sp.add_argument("--noise", type=float, default=-35); sp.add_argument("--min-gap", type=float, default=0.45)
+    e = sub.add_parser("estimate"); e.add_argument("script"); e.add_argument("--target", type=float, help="seconds the reel should last")
+    e.add_argument("--rate", type=float, help="units per second (default 5.2 Chinese characters or 2.6 English words)")
+    r = sub.add_parser("rate"); r.add_argument("audio"); r.add_argument("script"); r.add_argument("--noise", type=float, default=-35)
     a = p.parse_args()
+    if a.cmd == "estimate":
+        rows, total = estimate(script_lines(a.script), a.rate)
+        if not rows:
+            sys.exit("the script is empty")
+        for k, (ln, n, kind, secs) in enumerate(rows, 1):
+            print(f"  {k:2d}  {secs:5.1f}s  {n:5.1f} {'chars' if kind == 'zh' else 'words'}  {ln[:40]}")
+        kind = rows[0][2]; rate = a.rate or (ZH_RATE if kind == "zh" else EN_RATE)
+        print(f"  total about {total:.1f}s at {rate:g} {'characters' if kind == 'zh' else 'words'} per second (an estimate)")
+        if a.target:
+            diff = total - a.target
+            if abs(diff) <= 2:
+                print(f"  OK: within 2s of the {a.target:g}s target ({diff:+.1f}s)")
+            else:
+                print(f"  {'TOO LONG' if diff > 0 else 'TOO SHORT'}: {diff:+.1f}s against {a.target:g}s; "
+                      f"{'cut' if diff > 0 else 'add'} about {abs(diff) * rate:.0f} {'characters' if kind == 'zh' else 'words'}")
+        return
+    if a.cmd == "rate":
+        rate, spoken, total = measure_rate(a.audio, script_lines(a.script), a.noise)
+        print(f"{total:.0f} units over {spoken:.2f}s of speech: {rate:.2f} per second. Use: vo.py estimate SCRIPT --rate {rate:.2f}")
+        return
     if a.cmd == "segments":
         segs = segments(a.audio, a.noise, a.min_silence)
         for k, (s0, s1) in enumerate(segs, 1):

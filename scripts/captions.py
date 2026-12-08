@@ -8,6 +8,8 @@ Then add to a project file:  "captions": {"file": "captions.json", "anim": "high
 Each word lights up (or appears) when it is spoken. Uses faster-whisper (MIT), an optional dependency:
   pip install faster-whisper     (the speech model, ~0.5 GB for "small", downloads on first use)
 Proper nouns are often misheard: pass them with --hint, and correct leftovers with --fix. Always read the result.
+Whisper sometimes invents text over silence, mostly at the end ("字幕志愿者 ...", "谢谢观看", "Thanks for watching"):
+such segments are left out when the model was unsure of them, and named on screen; --keep-all keeps them.
 """
 import argparse, json, os, re, sys
 from common import ffmpeg
@@ -15,8 +17,27 @@ from common import ffmpeg
 CJK = re.compile(r"[　-鿿＀-￯]")
 END = re.compile(r"[.!?。！？]$")
 
-def transcribe(path, model="small", lang=None, hint=None, probs=False):
-    """Words as (word, start, end), or (word, start, end, probability) with probs=True, and the language."""
+# Phrases Whisper is known to invent over silence or music, mostly at the end of a clip (subtitle credits, "thanks for
+# watching"). A segment is dropped only when it matches one AND the model itself was unsure (see is_invented), so a
+# speaker who really says "谢谢观看" keep it.
+INVENTED = re.compile(r"字幕(志愿者|由|提供|制作|by)|中文字幕|subtitles? by|amara\.org|请不吝点赞|点赞\s*订阅|订阅\s*转发|"
+                      r"感谢(您的)?观看|谢谢(大家|您的)?观看|thanks? (you )?for watching|明镜与点点|优优独播剧场", re.I)
+
+def is_invented(text, no_speech_prob, avg_logprob, word_probs, start, total, last=False):
+    """True for a segment that looks made up by Whisper rather than heard: a known filler phrase that the model was
+    unsure of (or that sits in the last 15% with some sign of silence under it), or any very unsure segment that is the
+    last thing in the clip and starts in its final 15%. A clearly spoken "谢谢观看" is kept."""
+    mean_p = sum(word_probs) / len(word_probs) if word_probs else 0.0
+    unsure = no_speech_prob > 0.3 or avg_logprob < -0.8 or mean_p < 0.55
+    if INVENTED.search(text or ""):
+        return unsure or bool(total and start > 0.85 * total and no_speech_prob > 0.15)
+    return bool(last and total and start > 0.85 * total and no_speech_prob > 0.6 and mean_p < 0.4)
+
+dropped = []                                         # what the last transcribe() call threw away, for the caller to report
+
+def transcribe(path, model="small", lang=None, hint=None, probs=False, keep_all=False):
+    """Words as (word, start, end), or (word, start, end, probability) with probs=True, and the language.
+    Segments Whisper made up (see is_invented) are left out and listed in captions.dropped; keep_all keeps them."""
     try:
         from faster_whisper import WhisperModel
     except ImportError:
@@ -28,7 +49,20 @@ def transcribe(path, model="small", lang=None, hint=None, probs=False):
         sys.exit(f"the speech model '{model}' could not be loaded (it downloads, about 0.5 GB, on first use and needs "
                  f"internet): {type(e).__name__}: {str(e)[:200]}")
     segs, inf = m.transcribe(path, language=lang, word_timestamps=True, vad_filter=True, initial_prompt=hint)
-    words = [(w.word, float(w.start), float(w.end)) + ((float(w.probability),) if probs else ()) for s in segs for w in (s.words or [])]
+    segs = list(segs)
+    total = float(getattr(inf, "duration", 0) or 0)
+    dropped.clear()
+    words = []
+    for k, s in enumerate(segs):
+        ws = s.words or []
+        if not keep_all and is_invented(s.text, float(getattr(s, "no_speech_prob", 0) or 0), float(getattr(s, "avg_logprob", 0) or 0),
+                                        [float(w.probability) for w in ws], float(s.start), total, last=(k == len(segs) - 1)):
+            dropped.append((round(float(s.start), 2), s.text.strip()))
+            continue
+        words += [(w.word, float(w.start), float(w.end)) + ((float(w.probability),) if probs else ()) for w in ws]
+    for t, txt in dropped:
+        print(f"note: left out '{txt}' at {t:.2f}s: Whisper often invents this over silence (keep it with --keep-all if it was really said)",
+              file=sys.stderr)
     return words, inf.language
 
 SOFT = re.compile(r"[,，、;；:：]$")
@@ -129,10 +163,11 @@ def main():
     p.add_argument("--hint", help="names and words likely in the audio, to improve spelling")
     p.add_argument("--fix", action="append", default=[], help="wrong=right, may repeat")
     p.add_argument("--max-chars", type=int)
+    p.add_argument("--keep-all", action="store_true", help="keep segments that look invented by Whisper (subtitle credits, 'thanks for watching')")
     a = p.parse_args()
     if not os.path.exists(a.media):
         sys.exit(f"file not found: {a.media}")
-    words, lang = transcribe(a.media, a.model, a.lang, a.hint)
+    words, lang = transcribe(a.media, a.model, a.lang, a.hint, keep_all=a.keep_all)
     if not words:
         sys.exit("no speech found")
     groups = chunk(words, a.max_chars)

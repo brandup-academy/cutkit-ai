@@ -233,6 +233,34 @@ tdn = py("teardown.py", out, "--out", os.path.join(td, "tear"), "--no-speech")
 st_md = open(os.path.join(td, "tear", "style.md"), encoding="utf-8").read() if tdn.returncode == 0 else ""
 _hc = re.search(r"Hard cuts: \d+ \(([^)]*)\)", st_md)
 checks += [("teardown: frames and style.md find the demo's cuts at 3.0 and 5.5 s", bool(_hc) and {"3.0", "5.5"} <= set(x.strip() for x in _hc[1].split(",")) and os.path.exists(os.path.join(td, "tear", "frames_first3s.jpg")))]
+tde = py("teardown.py", out, "--out", os.path.join(td, "tear2"), "--no-speech", "--likes", "100", "--shares", "250", "--hook-at", "6")
+st2 = open(os.path.join(td, "tear2", "style.md"), encoding="utf-8").read() if tde.returncode == 0 else ""
+checks += [("teardown: shares/likes 2.50 read as spread by forwarding, a hook at 6 s of 8 flagged as late",
+            "2.50" in st2 and "forwarding" in st2 and "do not copy this timing" in st2)]
+# script length before a voiceover is made: 52 Chinese characters at 5.2 a second is 10 s
+with open(os.path.join(td, "script.txt"), "w", encoding="utf-8") as fh:
+    fh.write("一" * 26 + "\n" + "二" * 26 + "\n")
+ve = py("vo.py", "estimate", os.path.join(td, "script.txt"), "--target", "20")
+checks += [("vo estimate: 52 Chinese characters read as 10.0 s, too short for 20 s", ve.returncode == 0 and "10.0" in ve.stdout and "TOO SHORT" in ve.stdout)]
+# captions: lines Whisper invents over silence at the end are dropped, the same words really spoken are kept
+from captions import is_invented
+checks += [("captions: an unsure '字幕志愿者' at the end is dropped, a clearly spoken '谢谢观看' and normal speech are kept",
+            is_invented("字幕志愿者 李宗盛", 0.6, -1.2, [0.3, 0.4], 9.5, 10)
+            and not is_invented("谢谢观看", 0.02, -0.2, [0.95, 0.9], 9.2, 10, last=True)
+            and not is_invented("今天教你做冷萃", 0.05, -0.3, [0.9, 0.92], 9.0, 10, last=True))]
+# review after posting: rates, the gap between best and worst, three changes read back for the next video
+sp = os.path.join(td, "stats.csv")
+with open(sp, "w", encoding="utf-8") as fh:
+    fh.write("video,posted,views,likes,shares,saves,follows,completion,swipe\na,2026-11-01,12000,600,90,300,30,31,24\nb,2026-11-05,800,40,60,10,2,18,41\n")
+rv = py("review.py", "report", sp)
+rv_md = open(os.path.join(td, "review.md"), encoding="utf-8").read() if rv.returncode == 0 else ""
+rn1 = py("review.py", "next", td)
+with open(os.path.join(td, "review.md"), "w", encoding="utf-8") as fh:
+    fh.write(rv_md.replace("1. [stage] \n", "1. [hook] show the result in the first second\n"))
+rn2 = py("review.py", "next", td)
+checks += [("review: rates and a 15x gap between best and worst, 3 changes required before the next video",
+            "15x apart" in rv_md and "7.5%" in rv_md and "Next video" in rv_md and rn1.returncode != 0
+            and rn2.returncode == 0 and "[hook]" in rn2.stdout)]
 rc = py("reelcheck.py", out, "--project", os.path.join(root, "examples", "demo_project.json"), "--out", os.path.join(td, "rc.md"), env=NO_DL)
 checks += [("reelcheck: scores hook, text and pacing and leaves room for 3 hooks",
             rc.returncode == 0 and "pacing" in rc.stdout and os.path.exists(os.path.join(td, "rc.md"))
