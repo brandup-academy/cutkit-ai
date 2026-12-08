@@ -2,6 +2,7 @@
 """End-to-end self test: make demo media, build the demo project, verify the result.  python3 scripts/selftest.py"""
 import os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here)
+why = {}                    # check name -> what went wrong, printed under its FAIL line
 CI = os.environ.get("GITHUB_ACTIONS") == "true"   # on GitHub, repeat failures as annotations: those can be read without signing in
 if CI:
     def _crash(kind, err, tb):
@@ -67,11 +68,25 @@ for name, needle in (("footage used twice", "reuse the same part"), ("repeated t
 sp = os.path.join(td, "stall.mp4")
 run(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=3", "-vf", "loop=loop=9:size=1:start=45,setpts=N/30/TB", "-c:v", "libx264", "-pix_fmt", "yuv420p", sp])
 st = stalls(sp)
+st_demo = stalls(out)
 checks += [("stalls: a 0.3s stutter is detected", len(st) == 1 and abs(st[0][0] - 1.5) < 0.1 and 0.25 < st[0][1] < 0.4),
-           ("stalls: none in the demo", not stalls(out))]
+           ("stalls: none in the demo", not st_demo)]
+why["stalls: none in the demo"] = f"stalls found (start, length): {st_demo}"
 
-def py(script, *args):
-    return subprocess.run([sys.executable, os.path.join(here, script)] + [str(x) for x in args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+def py(script, *args, env=None):
+    return subprocess.run([sys.executable, os.path.join(here, script)] + [str(x) for x in args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+
+def speech_model_ready():   # the test never downloads the 0.5 GB speech model by itself
+    try:
+        from faster_whisper.utils import download_model
+        download_model("small", local_files_only=True); return True
+    except Exception:
+        return False
+# Tools that use speech recognition when it is installed (jumpcut, reelcheck) run offline unless the model is already here:
+# on a fresh computer the first use downloads it, and an unsigned download from CI can time out or be rate-limited.
+NO_DL = None if speech_model_ready() else dict(os.environ, HF_HUB_OFFLINE="1")
+def tail(*rs):
+    return " | ".join(x.strip()[-300:] for r in rs if r is not None for x in (r.stdout, r.stderr) if x and x.strip())
 
 # locate: "0.04" in a note means 0:04 of the finished video
 lr = py("locate.py", os.path.join(root, "examples", "demo_project.json"), "0.04")
@@ -152,6 +167,7 @@ shutil.copy(out, os.path.join(gd, "g_v01.mp4")); shutil.copy(sp, os.path.join(gd
 g1 = py("check.py", os.path.join(gd, "g_v01.mp4"), "--gate"); g2 = py("check.py", os.path.join(gd, "g_v02.mp4"), "--gate")
 checks += [("gate: the demo passes; a version with a stall fails and points back to v01",
             g1.returncode == 0 and "gate: PASS" in g1.stdout and g2.returncode == 1 and "WORSE than g_v01.mp4" in g2.stdout)]
+why[checks[-1][0]] = "v01: " + tail(g1) + " || v02: " + tail(g2)
 # post: limits and video checks for the caption
 pj = os.path.join(td, "post.json")
 py("post.py", "new", out, "--platforms", "instagram,youtube", "--project", os.path.join(root, "examples", "demo_project.json"), "--cover", cv, "--out", pj)
@@ -205,20 +221,23 @@ if os.path.exists(vv):
 tk = os.path.join(td, "talk.mp4")
 run(["-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=4", "-f", "lavfi",
      "-i", "sine=f=300:d=4,volume='if(between(t,1.2,2.8),0,1)':eval=frame", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", tk])
-j1 = py("jumpcut.py", tk, "--keep-ng"); j2 = py("jumpcut.py", tk, "--render")
+j1 = py("jumpcut.py", tk, "--keep-ng", env=NO_DL); j2 = py("jumpcut.py", tk, "--render", env=NO_DL)
 jp = json.load(open(os.path.join(td, "talk_cutplan.json"), encoding="utf-8")) if j1.returncode == 0 else {"keep": []}
 jd = info(os.path.join(td, "talk_cut.mp4"))["duration"] if j2.returncode == 0 else 0
 on_frames = all(abs(x * 30 - round(x * 30)) < 1e-3 for k in jp["keep"] for x in k)
 checks += [(f"jumpcut: the silence is cut (4.0s -> {jd:.1f}s), two parts, cuts on whole frames",
             len(jp["keep"]) == 2 and on_frames and 2.3 < jd < 3.2)]
+why[checks[-1][0]] = f"keep {jp['keep']}: " + tail(j1, j2)
 # teardown and health check write their reports
 tdn = py("teardown.py", out, "--out", os.path.join(td, "tear"), "--no-speech")
 st_md = open(os.path.join(td, "tear", "style.md"), encoding="utf-8").read() if tdn.returncode == 0 else ""
 _hc = re.search(r"Hard cuts: \d+ \(([^)]*)\)", st_md)
 checks += [("teardown: frames and style.md find the demo's cuts at 3.0 and 5.5 s", bool(_hc) and {"3.0", "5.5"} <= set(x.strip() for x in _hc[1].split(",")) and os.path.exists(os.path.join(td, "tear", "frames_first3s.jpg")))]
-rc = py("reelcheck.py", out, "--project", os.path.join(root, "examples", "demo_project.json"), "--out", os.path.join(td, "rc.md"))
+rc = py("reelcheck.py", out, "--project", os.path.join(root, "examples", "demo_project.json"), "--out", os.path.join(td, "rc.md"), env=NO_DL)
 checks += [("reelcheck: scores hook, text and pacing and leaves room for 3 hooks",
-            rc.returncode == 0 and "pacing" in rc.stdout and "Three new hooks" in open(os.path.join(td, "rc.md"), encoding="utf-8").read())]
+            rc.returncode == 0 and "pacing" in rc.stdout and os.path.exists(os.path.join(td, "rc.md"))
+            and "Three new hooks" in open(os.path.join(td, "rc.md"), encoding="utf-8").read())]
+why[checks[-1][0]] = tail(rc)
 ce = py("cover.py", out, "--look", "editorial", "--kicker", "NEW", "--title", "COLD BREW", "--sub", "Every morning", "--at", "5", "--out", os.path.join(td, "ed.jpg"))
 checks += [("cover: editorial look written inside the grid crop", ce.returncode == 0 and os.path.exists(os.path.join(td, "ed.jpg")) and "WARN" not in ce.stdout)]
 # music and sound design: library scan, licence filter, sound-effect plan, no-music version
@@ -244,13 +263,6 @@ mnj = json.load(open(os.path.join(ml, "p_nomusic.json"), encoding="utf-8")) if o
 checks += [("music: a whoosh is planned on each cut and the original project is kept", len([c for c in mxj.get("cues", []) if c["file"] == "whoosh.wav"]) == 2),
            ("music: the no-music version drops only the music", "music" not in mnj and mnj.get("out", "").endswith("_nomusic.mp4"))]
 shutil.rmtree(td, ignore_errors=True)
-def speech_model_ready():   # the test never downloads the 0.5 GB speech model by itself
-    try:
-        from faster_whisper.utils import download_model
-        download_model("small", local_files_only=True); return True
-    except Exception:
-        return False
-
 # reel agent: the example spec builds a HyperFrames project (no render: that needs Node and Chrome), silent and timed by text
 rs = os.path.join(root, "examples", "reel_example", "reel.json")
 rp = os.path.join(root, "examples", "out", "reel_example_project")
@@ -344,6 +356,8 @@ else:
     print("SKIP  captions read-back (needs the speech model, downloaded on first use, and the macOS `say` voice)")
 for name, ok in checks:
     print(("PASS  " if ok else "FAIL  ") + name)
+    if not ok and why.get(name):
+        print("      " + why[name])
     if CI and not ok:
-        print("::error::FAIL " + name)
+        print("::error::FAIL " + name + (" -- " + why[name][-500:] if why.get(name) else ""))
 sys.exit(0 if all(ok for _, ok in checks) else 1)
