@@ -11,9 +11,10 @@ from common import run
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_assets")
 os.makedirs(os.path.join(out, "sfx"), exist_ok=True)
 V = ["-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p"]
-# gradients picks random colours and directions unless seeded; some draws barely move and the encoded clip repeats
-# frames, which made the stall check fail on random CI runs. Seed 3 moves clearly (no repeats even at -45 dB).
-for name, src in [("clip_a", "testsrc2=s=1920x1080:r=30"), ("clip_b", "mandelbrot=s=1920x1080:r=30"), ("clip_c", "gradients=s=1920x1080:r=30:speed=0.05:seed=3")]:
+# clip_c must visibly move: at gradients speed=0.05 a frame changed by under one 8-bit level, so x264 stored some frames
+# as repeats (more or fewer with the encoder's thread count) and the stall check failed on random CI runs. At 0.2 it changes
+# about 1-2 levels a frame, with no near-repeats even at -50 dB. The seed fixes the otherwise random colours and directions.
+for name, src in [("clip_a", "testsrc2=s=1920x1080:r=30"), ("clip_b", "mandelbrot=s=1920x1080:r=30"), ("clip_c", "gradients=s=1920x1080:r=30:speed=0.2:seed=3")]:
     run(["-f", "lavfi", "-t", "8", "-i", src] + V + [os.path.join(out, name + ".mp4")])
 run(["-f", "lavfi", "-t", "30", "-i", "sine=f=110:r=48000", "-f", "lavfi", "-t", "30", "-i", "sine=f=165:r=48000", "-f", "lavfi", "-t", "30", "-i", "sine=f=220:r=48000",
      "-filter_complex", "[0][1][2]amix=inputs=3:normalize=0,tremolo=f=2:d=0.6,volume=0.12,pan=stereo|c0=c0|c1=c0", os.path.join(out, "music.wav")])
