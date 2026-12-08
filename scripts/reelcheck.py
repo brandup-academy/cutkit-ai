@@ -24,8 +24,8 @@ def score(video, project=None, lang=None, model="small"):
         try:
             from captions import transcribe
             words, _ = transcribe(video, model, lang)
-        except SystemExit:
-            notes["hook"].append("speech not checked (faster-whisper is not installed)")
+        except SystemExit as e:
+            notes["hook"].append(f"speech not checked ({e})")
     # hook
     got, out_of = 0, 0
     bl = blacks(video, 0.04)

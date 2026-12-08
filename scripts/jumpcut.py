@@ -82,8 +82,8 @@ def make_plan(path, a):
     try:
         from captions import transcribe
         words, _ = transcribe(path, a.model, a.lang, a.hint, probs=True)
-    except SystemExit:
-        print("note: faster-whisper is not installed, so retakes are not found and there are no captions")
+    except SystemExit as e:
+        print(f"note: no speech recognition ({e}), so retakes are not found and there are no captions")
     if words:
         if not a.keep_ng:
             ng, texts = find_retakes(parts, words)

@@ -22,7 +22,11 @@ def transcribe(path, model="small", lang=None, hint=None, probs=False):
     except ImportError:
         sys.exit("captions need faster-whisper:  pip install faster-whisper")
     os.environ.setdefault("PATH", "")
-    m = WhisperModel(model, device="cpu", compute_type="int8")
+    try:
+        m = WhisperModel(model, device="cpu", compute_type="int8")
+    except Exception as e:      # first use downloads the model (about 0.5 GB): offline, a timeout or a rate limit lands here
+        sys.exit(f"the speech model '{model}' could not be loaded (it downloads, about 0.5 GB, on first use and needs "
+                 f"internet): {type(e).__name__}: {str(e)[:200]}")
     segs, inf = m.transcribe(path, language=lang, word_timestamps=True, vad_filter=True, initial_prompt=hint)
     words = [(w.word, float(w.start), float(w.end)) + ((float(w.probability),) if probs else ()) for s in segs for w in (s.words or [])]
     return words, inf.language
