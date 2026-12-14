@@ -1,15 +1,18 @@
 import os, sys, tempfile, threading, unittest, urllib.error, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
-import listen
+import check_edits as edits
 
-class Listen(unittest.TestCase):
+class CheckEdits(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         self.v = os.path.join(self.d.name, "a&b.mp4")
         self.data = bytes(range(256)) * 4
         with open(self.v, "wb") as f:
             f.write(self.data)
-        self.s = listen.server(self.v, [(48.0, "<b>price</b>"), (0.2, "start")])
+        self.old = os.path.join(self.d.name, "old.mp4")
+        with open(self.old, "wb") as f:
+            f.write(b"old version")
+        self.s = edits.server(self.v, [(0.2, "", "new opening", None), (48.0, "<b>20</b>", "25", 50.0)], before=self.old)
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.u = f"http://127.0.0.1:{self.s.server_address[1]}"
 
@@ -21,17 +24,31 @@ class Listen(unittest.TestCase):
         with urllib.request.urlopen(r, timeout=5) as x:
             return x.status, x.read(), x.headers
 
-    def test_times(self):
-        self.assertEqual([listen.seconds(t) for t in ("48.3", "0:48", "1:02:03", "00:00:48,300")], [48.3, 48, 3723, 48.3])
-        with self.assertRaises(ValueError):
-            listen.seconds("soon")
+    def test_rows(self):
+        self.assertEqual([edits.seconds(x) for x in ("48.3", "0:48", "1:02:03", "00:00:48,300")], [48.3, 48, 3723, 48.3])
+        self.assertEqual(edits.change("0:12 | was 20 | now 25 | 0:15"), (12, "was 20", "now 25", 15))
+        self.assertEqual(edits.change("0:12 was 20 | now 25"), (12, "was 20", "now 25", None))
+        self.assertEqual(edits.change("0:30 the end card is longer"), (30, "", "the end card is longer", None))
+        for bad in ("soon | a | b", "0:12", "0:12 | a | b | 0:13 | c"):
+            with self.assertRaises(ValueError):
+                edits.change(bad)
+
+    def test_time_past_the_end(self):
+        edits.check_times([(10, "", "x", 20)], 12, 25)
+        with self.assertRaisesRegex(ValueError, "NEW version"):
+            edits.check_times([(13, "", "x", None)], 12)
+        with self.assertRaisesRegex(ValueError, "--before"):
+            edits.check_times([(10, "", "x", 30)], 12, 25)
 
     def test_page_escapes_and_never_starts_below_zero(self):
         p = self.get("/")[1].decode()
+        self.assertIn("检查视频修改", p)
         self.assertIn("a&amp;b.mp4", p)
-        self.assertIn("&lt;b&gt;price", p)
-        self.assertIn('data-t="47.50"', p)
-        self.assertIn('data-t="0.00"><b>0:00</b><span>start', p)
+        self.assertIn("<s>&lt;b&gt;20&lt;/b&gt;</s> → 25", p)
+        self.assertIn('data-src="/video" data-t="47.50"', p)
+        self.assertIn('data-src="/before" data-t="49.50"', p)
+        self.assertIn('data-t="0.00"><b>0:00</b><span>new opening', p)
+        self.assertEqual(self.get("/before")[1], b"old version")
 
     def test_ranges(self):
         self.assertEqual(self.get("/video")[:2], (200, self.data))
@@ -44,12 +61,6 @@ class Listen(unittest.TestCase):
                 self.get(path, rng)
             self.assertEqual(e.exception.code, code)
             e.exception.close()
-
-    def test_srt(self):
-        p = os.path.join(self.d.name, "a.srt")
-        with open(p, "w", encoding="utf-8") as f:
-            f.write("1\n00:00:01,500 --> 00:00:03,000\nFirst\nline\n\n2\n00:01:00,000 --> 00:01:02,000\n<i>中文</i>\n")
-        self.assertEqual(listen.srt_points(p), [(1.5, "First line"), (60.0, "中文")])
 
 if __name__ == "__main__":
     unittest.main()
