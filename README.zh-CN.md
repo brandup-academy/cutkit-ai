@@ -126,6 +126,7 @@ python3 scripts/build.py examples/fx_project.json
 | `scripts/captions.py` | 自动字幕（可选）；去掉 Whisper 在片尾编出来的“字幕志愿者”“谢谢观看” |
 | `scripts/motion.py` + `motion/` | 品牌片头片尾（Python，或 HyperFrames） |
 | `scripts/check.py` | 检查成片：画面网格、卡顿、音量、配音 |
+| `scripts/check_edits.py` | 检查视频修改：本机网页，每处修改一个按钮，可对比改前改后 |
 | `scripts/locate.py` | 查成片某一秒是什么内容 |
 | `scripts/vo.py` | 配音：录之前估算文案时长（每秒 5.2 字）、分段、缩短停顿、调长度、按句切开 |
 | `scripts/teardown.py` | 拆参考视频：帧图、文字稿、每 10 秒几刀、`style.md`；给了数据还算分享/点赞比和钩子位置 |
@@ -168,7 +169,7 @@ python3 scripts/build.py examples/fx_project.json
 - 自动字幕和配音检查不是 CutKit 自己的技术：用的是 OpenAI 的 Whisper 语音识别，通过 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 调用（两者都是 MIT 许可）。安装脚本默认从 PyPI 装上它；它和语音模型都不在本仓库里。
 - 剪辑、混音和编码由 [FFmpeg](https://ffmpeg.org)（LGPL/GPL）完成，通过 [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg)（BSD-2-Clause）安装，同样不在本仓库里。
 - 字体不随仓库提供。不指定时会找系统里的字体；请使用你有权使用的字体。
-- `check.py` 是测量，不是试听。发布前请自己播放一遍。
+- `check.py` 是测量，不能代替人自己看、自己听。**检查视频修改：**出了新版本后，AI 助手会写好修改清单，并在本机打开一个网页（`scripts/check_edits.py`），每处修改一个按钮，按下去就能看改了什么（改前、改后）。不用自己查秒数。
 
 ## 第三方许可与发布流程
 

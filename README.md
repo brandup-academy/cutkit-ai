@@ -139,6 +139,7 @@ Builds a horizontal demo of the effects and transitions at `examples/out/fx_16x9
 | `scripts/captions.py` | Auto subtitles (optional); drops lines Whisper invents at the end such as "Thanks for watching" |
 | `scripts/motion.py` + `motion/` | Brand intro and outro (Python, or HyperFrames) |
 | `scripts/check.py` | Check a finished video: grid, stalls, loudness, speech; `--gate` is the fixed pass/fail quality gate |
+| `scripts/check_edits.py` | Check the edits: a local page with one button per change in a new version, with a before button |
 | `scripts/cover.py` | Cover thumbnail: best frame plus title, kept inside the profile-grid crop |
 | `scripts/post.py` | Social post captions per platform, checked against `rules/platforms.json` |
 | `scripts/teardown.py` | Take apart a reference video: frame sheets, transcript, cuts per 10 s, a `style.md` to follow; shares/likes and hook position when given |
@@ -189,7 +190,7 @@ On Windows and Ubuntu that run only confirms that speech recognition loads; read
 - Auto subtitles and the speech check are not CutKit's own technology: they use OpenAI's Whisper speech recognition through [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (both MIT). The installer adds it from PyPI by default; it and its speech models are not part of this repository.
 - Cutting, mixing and encoding are done by [FFmpeg](https://ffmpeg.org) (LGPL/GPL), which arrives through [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) (BSD-2-Clause). It is not part of this repository either.
 - Apart from the two preview images above, no footage, music or fonts are bundled. Without a font setting, CutKit looks for a system font; use fonts you have the right to use.
-- `check.py` measures; it does not listen. Play the video yourself before you publish.
+- `check.py` measures; it does not replace a person watching and listening. **Check the edits:** after a new version, your assistant writes the list of changes and opens a page on your computer (`scripts/check_edits.py`) with one button per change. Press it to watch that change, before and after. You never look up times yourself.
 
 ## Using it with Bloomway
 
