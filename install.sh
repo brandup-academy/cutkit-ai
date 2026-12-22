@@ -16,6 +16,9 @@
 #                                is none, ffprobe through Homebrew if it is there, and HyperFrames itself
 # Running it again updates CutKit (git or zip install); your rules/my-preferences.md is never touched.
 set -e
+# The braces make sh read this whole file before running any of it. With "curl ... | sh" the script itself is standard
+# input, and a program started below (ffmpeg, npx) could otherwise swallow part of the lines still to come.
+{
 REPO="https://github.com/brandup-academy/cutkit-ai"
 say() { printf '%s\n' "$*"; }
 has_claude() { [ -d "$HOME/.claude" ] || command -v claude >/dev/null 2>&1; }
@@ -143,3 +146,5 @@ say "CutKit is ready for $NAMES."
 subs_note
 [ "$VIDEO" != "partial" ] || say "Reels and poster covers still need the step shown above (see the HyperFrames lines). Everything else works now."
 say "Open a new chat (in Codex, type \$cutkit-ai first) and describe the ad you want, for example: Make a 15-second ad for my cold brew coffee."
+exit 0
+}
